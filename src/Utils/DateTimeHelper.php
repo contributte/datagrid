@@ -5,6 +5,7 @@ namespace Contributte\Datagrid\Utils;
 use Contributte\Datagrid\Exception\DatagridDateTimeHelperException;
 use DateTime;
 use DateTimeImmutable;
+use DateTimeInterface;
 
 final class DateTimeHelper
 {
@@ -63,6 +64,14 @@ final class DateTimeHelper
 		}
 
 		return (new DateTime('now', $referenceDate->getTimezone()))->setDate($year, $month, $day)->setTime(0, 0);
+	}
+
+	/**
+	 * Return the next calendar day's start without changing the supplied value.
+	 */
+	public static function getNextDay(DateTimeInterface $date): DateTimeImmutable
+	{
+		return DateTimeImmutable::createFromInterface($date)->modify('+1 day')->setTime(0, 0);
 	}
 
 	/**
