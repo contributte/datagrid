@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 const bundles = {
 	'fixture.ts': 'editable.js',
 	'autosubmit-fixture.ts': 'autosubmit.js',
+	'item-detail-fixture.ts': 'item-detail.js',
 };
 
 export default async function () {
