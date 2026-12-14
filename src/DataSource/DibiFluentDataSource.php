@@ -20,6 +20,8 @@ use ReflectionClass;
 class DibiFluentDataSource extends FilterableDataSource implements IDataSource, IAggregatable
 {
 
+	use DateFilterComparison;
+
 	protected array $data = [];
 
 	public function __construct(protected Fluent $dataSource, protected string $primaryKey)
@@ -111,7 +113,18 @@ class DibiFluentDataSource extends FilterableDataSource implements IDataSource, 
 		try {
 			$date = DateTimeHelper::tryConvertToFilterDate($conditions[$filter->getColumn()], $filter->getPhpFormat());
 
-			$this->dataSource->where('DATE(%n) = ?', $filter->getColumn(), $date->format('Y-m-d'));
+			if ($this->indexFriendlyDateFilter) {
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($date);
+				$this->dataSource->where(
+					'%n >= ? AND %n ' . $operator . ' ?',
+					$filter->getColumn(),
+					$date->format('Y-m-d'),
+					$filter->getColumn(),
+					$upperBound
+				);
+			} else {
+				$this->dataSource->where('DATE(%n) = ?', $filter->getColumn(), $date->format('Y-m-d'));
+			}
 		} catch (DatagridDateTimeHelperException) {
 			// ignore the invalid filter value
 		}
@@ -127,9 +140,11 @@ class DibiFluentDataSource extends FilterableDataSource implements IDataSource, 
 		if ($valueFrom) {
 			try {
 				$dateFrom = DateTimeHelper::tryConvertToFilterDate($valueFrom, $filter->getPhpFormat());
-				$dateFrom->setTime(0, 0, 0);
-
-				$this->dataSource->where('DATE(%n) >= ?', $filter->getColumn(), $dateFrom);
+				if ($this->indexFriendlyDateFilter) {
+					$this->dataSource->where('%n >= ?', $filter->getColumn(), $dateFrom->format('Y-m-d'));
+				} else {
+					$this->dataSource->where('DATE(%n) >= ?', $filter->getColumn(), $dateFrom->format('Y-m-d'));
+				}
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
 			}
@@ -138,9 +153,12 @@ class DibiFluentDataSource extends FilterableDataSource implements IDataSource, 
 		if ($valueTo) {
 			try {
 				$dateTo = DateTimeHelper::tryConvertToFilterDate($valueTo, $filter->getPhpFormat());
-				$dateTo->setTime(23, 59, 59);
-
-				$this->dataSource->where('DATE(%n) <= ?', $filter->getColumn(), $dateTo);
+				if ($this->indexFriendlyDateFilter) {
+					[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($dateTo);
+					$this->dataSource->where('%n ' . $operator . ' ?', $filter->getColumn(), $upperBound);
+				} else {
+					$this->dataSource->where('DATE(%n) <= ?', $filter->getColumn(), $dateTo->format('Y-m-d'));
+				}
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
 			}

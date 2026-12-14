@@ -5,6 +5,7 @@ namespace Contributte\Datagrid\Utils;
 use Contributte\Datagrid\Exception\DatagridDateTimeHelperException;
 use DateTime;
 use DateTimeImmutable;
+use DateTimeInterface;
 
 final class DateTimeHelper
 {
@@ -63,6 +64,39 @@ final class DateTimeHelper
 		}
 
 		return (new DateTime('now', $referenceDate->getTimezone()))->setDate($year, $month, $day)->setTime(0, 0);
+	}
+
+	/**
+	 * Return the next calendar day's start without changing the supplied value.
+	 */
+	public static function getNextDay(DateTimeInterface $date): DateTimeImmutable
+	{
+		return DateTimeImmutable::createFromInterface($date)->modify('+1 day')->setTime(0, 0);
+	}
+
+	/**
+	 * @internal
+	 * @return array{'<'|'<=', DateTimeImmutable}
+	 */
+	public static function getFilterDateUpperBound(DateTimeInterface $date): array
+	{
+		// Year 10000 sorts before year 9999 in text and is outside MySQL's DATETIME range.
+		if ($date->format('Y-m-d') === '9999-12-31') {
+			return ['<=', DateTimeImmutable::createFromInterface($date)->setTime(23, 59, 59, 999999)];
+		}
+
+		return ['<', self::getNextDay($date)];
+	}
+
+	/**
+	 * @internal
+	 * @return array{'<'|'<=', string}
+	 */
+	public static function getFilterDateSqlUpperBound(DateTimeInterface $date, string $nextDayFormat = 'Y-m-d'): array
+	{
+		[$operator, $upperBound] = self::getFilterDateUpperBound($date);
+
+		return [$operator, $upperBound->format($operator === '<' ? $nextDayFormat : 'Y-m-d H:i:s.u')];
 	}
 
 	/**

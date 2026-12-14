@@ -15,6 +15,7 @@ use Contributte\Datagrid\Utils\DateTimeHelper;
 use Contributte\Datagrid\Utils\Sorting;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\Common\Collections\Criteria;
+use Doctrine\Common\Collections\Expr\Comparison;
 use Doctrine\Common\Collections\Order;
 use Doctrine\Common\Collections\Selectable;
 use LogicException;
@@ -119,9 +120,10 @@ final class DoctrineCollectionDataSource extends FilterableDataSource implements
 		foreach ($filter->getCondition() as $value) {
 			try {
 				$date = DateTimeHelper::tryConvertToFilterDate($value, $filter->getPhpFormat());
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($date, 'Y-m-d 00:00:00');
 
 				$from = Criteria::expr()->gte($filter->getColumn(), $date->format('Y-m-d 00:00:00'));
-				$to = Criteria::expr()->lte($filter->getColumn(), $date->format('Y-m-d 23:59:59'));
+				$to = new Comparison($filter->getColumn(), $operator, $upperBound);
 
 				$this->criteria->andWhere($from)->andWhere($to);
 			} catch (DatagridDateTimeHelperException) {
@@ -140,9 +142,8 @@ final class DoctrineCollectionDataSource extends FilterableDataSource implements
 		if ($valueFrom) {
 			try {
 				$dateFrom = DateTimeHelper::tryConvertToFilterDate($valueFrom, $filter->getPhpFormat());
-				$dateFrom->setTime(0, 0, 0);
 
-				$expr = Criteria::expr()->gte($filter->getColumn(), $dateFrom->format('Y-m-d H:i:s'));
+				$expr = Criteria::expr()->gte($filter->getColumn(), $dateFrom->format('Y-m-d 00:00:00'));
 				$this->criteria->andWhere($expr);
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
@@ -154,9 +155,9 @@ final class DoctrineCollectionDataSource extends FilterableDataSource implements
 		if ($valueTo) {
 			try {
 				$dateTo = DateTimeHelper::tryConvertToFilterDate($valueTo, $filter->getPhpFormat());
-				$dateTo->setTime(23, 59, 59);
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($dateTo, 'Y-m-d 00:00:00');
 
-				$expr = Criteria::expr()->lte($filter->getColumn(), $dateTo->format('Y-m-d H:i:s'));
+				$expr = new Comparison($filter->getColumn(), $operator, $upperBound);
 				$this->criteria->andWhere($expr);
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
