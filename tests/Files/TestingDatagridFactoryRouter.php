@@ -15,7 +15,7 @@ use Nette\Http\UrlScript;
 class TestingDatagridFactoryRouter
 {
 
-	public function createTestingDatagrid(): ?IComponent
+	public function createTestingDatagrid(bool $ajax = false): ?IComponent
 	{
 		$presenterFactory = new PresenterFactory();
 		$presenterFactory->setMapping(['*' => 'Contributte\Datagrid\Tests\Files\*Presenter']);
@@ -24,7 +24,7 @@ class TestingDatagridFactoryRouter
 		$presenter = $presenterFactory->createPresenter('Test');
 
 		$url = new UrlScript('http://localhost/index.php');
-		$request = new HttpRequest($url);
+		$request = new HttpRequest($url, headers: $ajax ? ['X-Requested-With' => 'XMLHttpRequest'] : []);
 		$response = new Response();
 		$session = new Session($request, $response);
 

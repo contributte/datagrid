@@ -69,6 +69,22 @@ final class FilterPresetTest extends TestCase
 		Assert::same('1. 2. 2026', $form['created']['from']->getValue());
 	}
 
+	public function testAjaxRedrawAfterApplyingAndEditingPreset(): void
+	{
+		$grid = $this->createGrid(ajax: true);
+		$grid->addFilterPreset('pending', 'Pending', ['status' => [0]]);
+		$grid->handleFilterPreset('pending');
+		Assert::true($grid->isControlInvalid('grid'));
+		Assert::true($grid->isFilterPresetActive('pending'));
+
+		$grid->redrawControl(null, false);
+		$form = $grid['filter'];
+		$form['filter']['status']->setValue([1]);
+		$grid->filterSucceeded($form);
+		Assert::true($grid->isControlInvalid('filterPresets'));
+		Assert::false($grid->isFilterPresetActive('pending'));
+	}
+
 	public function testActivePresetMatchesSubmittedValues(): void
 	{
 		$grid = $this->createGrid();
@@ -97,6 +113,11 @@ final class FilterPresetTest extends TestCase
 		$grid = $this->createGrid();
 		$grid->addFilterDate('paid', 'Paid')->setFormat('Y-m-d', 'yyyy-mm-dd');
 		$date = new DateTimeImmutable('2026-02-01 14:30:00');
+		$grid->setFilter(['paid' => $date, 'created' => ['to' => $date]]);
+		$form = $grid['filter']['filter'];
+		Assert::same('2026-02-01', $form['paid']->getValue());
+		Assert::same('1. 2. 2026', $form['created']['to']->getValue());
+
 		$grid->addFilterPreset('today', 'Today', ['paid' => $date, 'created' => ['from' => $date]]);
 		Assert::exception(static fn () => $grid->handleFilterPreset('today'), AbortException::class);
 		Assert::same(['paid' => '2026-02-01', 'created' => ['from' => '1. 2. 2026']], $grid->filter);
@@ -115,6 +136,7 @@ final class FilterPresetTest extends TestCase
 			['empty', []],
 			['missing', ['unknown' => 'value']],
 			['invalid', ['status' => 1]],
+			['scalar', ['created' => '1. 2. 2026']],
 			['range', ['created' => ['until' => 'today']]],
 		] as [$key, $values]) {
 			Assert::exception(static fn () => $grid->addFilterPreset($key, 'Test', $values), DatagridException::class);
@@ -125,10 +147,10 @@ final class FilterPresetTest extends TestCase
 		Assert::same(3, $grid->page);
 	}
 
-	private function createGrid(): Datagrid
+	private function createGrid(bool $ajax = false): Datagrid
 	{
 		$factory = new TestingDatagridFactoryRouter();
-		$grid = $factory->createTestingDatagrid()->getComponent('grid');
+		$grid = $factory->createTestingDatagrid($ajax)->getComponent('grid');
 		$grid->addFilterText('name', 'Name');
 		$grid->addFilterMultiSelect('status', 'Status', [0 => 'Pending', 1 => 'Done']);
 		$grid->addFilterDateRange('created', 'Created');
