@@ -149,6 +149,7 @@ final class SqlDateFilterTest extends TestCase
 		$args = Environment::loadData();
 		$this->driver = $args['driver'];
 		$this->adapter = $args['adapter'];
+
 		if ($this->driver === 'mysql') {
 			if (!extension_loaded('pdo_mysql')) {
 				Environment::skip('Test requires pdo_mysql.');
@@ -163,16 +164,18 @@ final class SqlDateFilterTest extends TestCase
 					throw $e;
 				}
 
-				Environment::skip('MySQL test database is unavailable.');
-
-				return;
+				$connection = null;
 			}
 		} else {
 			$connection = new Connection('sqlite::memory:', null, null, ['formatDateTime' => 'Y-m-d H:i:s']);
 		}
 
-		$storage = new DevNullStorage();
-		$this->db = new Explorer($connection, new Structure($connection, $storage), new StaticConventions(), $storage);
+		if ($connection === null) {
+			Environment::skip('MySQL test database is unavailable.');
+		} else {
+			$storage = new DevNullStorage();
+			$this->db = new Explorer($connection, new Structure($connection, $storage), new StaticConventions(), $storage);
+		}
 	}
 
 	protected function createDateSource(array $rows): NetteDatabaseTableDataSource|NetteDatabaseDataSource|DibiFluentDataSource
