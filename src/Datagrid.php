@@ -46,6 +46,7 @@ use Contributte\Datagrid\Utils\Sorting;
 use DateTimeInterface;
 use InvalidArgumentException;
 use Nette\Application\Attributes\Persistent;
+use Nette\Application\BadRequestException;
 use Nette\Application\ForbiddenRequestException;
 use Nette\Application\UI\Component;
 use Nette\Application\UI\Control;
@@ -263,6 +264,9 @@ class Datagrid extends Control
 
 	protected ?IStateStorage $stateStorage = null;
 
+	/** @var array<string, array{label: string, values: array}> */
+	private array $filterPresets = [];
+
 	private ?string $customPaginatorTemplate = null;
 
 	private ?string $componentFullName = null;
@@ -421,6 +425,7 @@ class Datagrid extends Control
 		$template->actions = $this->actions;
 		$template->exports = $this->exports;
 		$template->filters = $this->filters;
+		$template->filterPresets = $this->filterPresets;
 		$template->toolbarButtons = $this->toolbarButtons;
 		$template->aggregationFunctions = $this->getAggregationFunctions();
 		$template->multipleAggregationFunction = $this->getMultipleAggregationFunction();
@@ -1093,40 +1098,40 @@ class Datagrid extends Control
 	 */
 	public function setDefaultFilter(array $defaultFilter, bool $useOnReset = true): self
 	{
-		foreach ($defaultFilter as $key => $value) {
-			$filter = $this->getFilter($key);
-
-			if ($filter instanceof FilterMultiSelect && !is_array($value)) {
-				throw new DatagridException(
-					sprintf('Default value of filter [%s] - MultiSelect has to be an array', $key)
-				);
-			}
-
-			if ($filter instanceof FilterRange || $filter instanceof FilterDateRange) {
-				if (!is_array($value)) {
-					throw new DatagridException(
-						sprintf('Default value of filter [%s] - Range/DateRange has to be an array [from/to => ...]', $key)
-					);
-				}
-
-				$temp = $value;
-				unset($temp['from'], $temp['to']);
-
-				if (count($temp) > 0) {
-					throw new DatagridException(
-						sprintf(
-							'Default value of filter [%s] - Range/DateRange can contain only [from/to => ...] values',
-							$key
-						)
-					);
-				}
-			}
-		}
-
+		$this->validateFilterValues($defaultFilter, 'Default value');
 		$this->defaultFilter = $defaultFilter;
 		$this->defaultFilterUseOnReset = $useOnReset;
 
 		return $this;
+	}
+
+	/**
+	 * @return static
+	 */
+	public function addFilterPreset(string $key, string $label, array $values): self
+	{
+		if ($key === '' || isset($this->filterPresets[$key])) {
+			throw new DatagridException(sprintf('Filter preset key [%s] must be non-empty and unique.', $key));
+		}
+
+		if (!ArraysHelper::testTruthy($values)) {
+			throw new DatagridException('A filter preset must contain at least one filter value.');
+		}
+
+		$this->validateFilterValues($values, 'Preset value');
+		foreach ($values as $name => $value) {
+			$values[$name] = $this->formatFilterDates($name, $value);
+		}
+
+		$this->filterPresets[$key] = ['label' => $label, 'values' => $values];
+
+		return $this;
+	}
+
+	public function isFilterPresetActive(string $key): bool
+	{
+		return isset($this->filterPresets[$key])
+			&& $this->normalizeFilterValues($this->filter) === $this->normalizeFilterValues($this->filterPresets[$key]['values']);
 	}
 
 	public function findDefaultFilter(): void
@@ -1263,11 +1268,7 @@ class Datagrid extends Control
 			$value = $values[$key];
 
 			if ($value instanceof DateTimeInterface) {
-				$filter = $parentKey !== null ? $this->getFilter($parentKey) : $this->getFilter((string) $key);
-
-				if ($filter instanceof IFilterDate) {
-					$value = $value->format($filter->getPhpFormat());
-				}
+				$value = $this->formatFilterDates($parentKey ?? (string) $key, $value);
 			}
 
 			try {
@@ -1791,6 +1792,29 @@ class Datagrid extends Control
 		$this->reloadTheWholeGrid();
 	}
 
+	public function handleFilterPreset(string $key): void
+	{
+		if (!isset($this->filterPresets[$key])) {
+			throw new BadRequestException('Unknown filter preset.');
+		}
+
+		$this->setFilter($this->filterPresets[$key]['values']);
+		$this->saveStorageData('_grid_filters', $this->filter);
+		$this->saveStorageData('_grid_page', $this->page = 1);
+
+		// The form may already have been created with the previous filter values.
+		$form = $this->getComponents()['filter'] ?? null;
+		if ($form instanceof Form) {
+			$container = $form->getComponent('filter');
+			if ($container instanceof Container) {
+				$container->setValues([], true);
+				$this->setFilterContainerDefaults($container, $this->filter);
+			}
+		}
+
+		$this->reloadTheWholeGrid();
+	}
+
 	public function handleResetFilter(): void
 	{
 		/**
@@ -2001,6 +2025,10 @@ class Datagrid extends Control
 			$this->redrawControl('summary');
 			$this->redrawControl('thead-group-action');
 			$this->redrawControl('reset-filter');
+
+			if ($this->filterPresets !== []) {
+				$this->redrawControl('filterPresets');
+			}
 
 			/**
 			 * manualy reset exports links...
@@ -2987,6 +3015,76 @@ class Datagrid extends Control
 		$export->setLink($link);
 
 		return $this->exports[$id] = $export;
+	}
+
+	private function formatFilterDates(string $key, mixed $value): mixed
+	{
+		$filter = $this->getFilter($key);
+		if (!$filter instanceof IFilterDate) {
+			return $value;
+		}
+
+		$format = static fn (mixed $date): mixed => $date instanceof DateTimeInterface ? $date->format($filter->getPhpFormat()) : $date;
+
+		return is_array($value) ? array_map($format, $value) : $format($value);
+	}
+
+	/**
+	 * Form ranges may be ArrayHash objects and URL parameters arrive as strings.
+	 */
+	private function normalizeFilterValues(iterable $values): array
+	{
+		$result = [];
+		foreach ($values as $key => $value) {
+			if (is_iterable($value)) {
+				$value = $this->normalizeFilterValues($value);
+				if (($this->filters[$key] ?? null) instanceof FilterMultiSelect) {
+					sort($value, SORT_STRING);
+				}
+			}
+
+			if ($value !== '' && $value !== null && $value !== []) {
+				$result[$key] = is_int($value) ? (string) $value : $value;
+			}
+		}
+
+		ksort($result);
+
+		return $result;
+	}
+
+	private function validateFilterValues(array $values, string $description): void
+	{
+		foreach ($values as $key => $value) {
+			$filter = $this->getFilter($key);
+
+			if ($filter instanceof FilterMultiSelect && !is_array($value)) {
+				throw new DatagridException(
+					sprintf('%s of filter [%s] - MultiSelect has to be an array', $description, $key)
+				);
+			}
+
+			if ($filter instanceof FilterRange || $filter instanceof FilterDateRange) {
+				if (!is_array($value)) {
+					throw new DatagridException(
+						sprintf('%s of filter [%s] - Range/DateRange has to be an array [from/to => ...]', $description, $key)
+					);
+				}
+
+				$temp = $value;
+				unset($temp['from'], $temp['to']);
+
+				if (count($temp) > 0) {
+					throw new DatagridException(
+						sprintf(
+							'%s of filter [%s] - Range/DateRange can contain only [from/to => ...] values',
+							$description,
+							$key
+						)
+					);
+				}
+			}
+		}
 	}
 
 	private function getPresenterInstance(): Presenter

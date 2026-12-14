@@ -3,6 +3,7 @@
  * @param Action[]        $actions            Available actions
  * @param Export[]        $exports            Available exports
  * @param Filter[]        $filters            Available filters
+ * @param array           $filterPresets      Named sets of filter values
  * @param ToolBarButton[] $toolbarButtons     Available toolbarButtons
  * @param Form            $filter             Workaround for latte snippets
  * @param Row[]           $rows               List of rows (each contain a item from data source)
@@ -18,6 +19,16 @@
 	<div n:snippet="grid">
 	{snippetArea gridSnippets}
 		{form filter, class => 'ajax', data-naja-unique => "datagrid-filter-{$control->getFullName()}"}
+			{if $filterPresets}
+				<div n:snippet="filterPresets" class="datagrid-filter-presets d-flex flex-wrap gap-1 mb-2">
+					{foreach $filterPresets as $key => $preset}
+						{var $active = $control->isFilterPresetActive((string) $key)}
+						<a n:href="filterPreset!, key => $key"
+							n:class="ajax, btn, btn-sm, $active ? 'btn-primary active' : 'btn-outline-secondary'"
+							aria-current="{$active ? 'true' : 'false'}">{$preset['label']|translate}</a>
+					{/foreach}
+				</div>
+			{/if}
 			{if $control->hasOuterFilterRendering()}
 				{block outer-filters}
 					<div class="row text-end datagrid-collapse-filters-button-row" n:if="$control->hasCollapsibleOuterFilters()">

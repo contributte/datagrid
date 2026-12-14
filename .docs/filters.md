@@ -13,6 +13,7 @@
 - [FilterDate](#filterdate)
 - [FilterRange](#filterrange)
 - [FilterDateRange](#filterdaterange)
+- [Filter presets](#filter-presets)
 - [Default filter values](#default-filter-values)
     - [Resetting filter to default values](#resetting-filter-to-default-values)
 - [Filters rendering](#filters-rendering)
@@ -250,6 +251,27 @@ and Nextras also use an exclusive next-day upper bound to include fractional sec
 For timezone-bearing or noncanonical text, call `setIndexFriendlyDateFilter(false)`
 on the Nette or Dibi data source to retain its legacy `DATE(column)` comparisons.
 MSSQL-specific overrides, input parsing and custom filter callbacks are unchanged.
+
+## Filter presets
+
+Register named combinations after adding the filters. Each preset appears as a link above the grid.
+Use the same value shapes as for default filters. Dates can be strings in the filter's PHP format
+or `DateTimeInterface` objects.
+
+```php
+$grid->addFilterSelect('status', 'Status', ['pending' => 'Pending', 'done' => 'Done']);
+$grid->addFilterDateRange('created', 'Created')->setFormat('Y-m-d', 'yyyy-mm-dd');
+
+$grid->addFilterPreset('pending', 'Pending', ['status' => 'pending']);
+$grid->addFilterPreset('pendingToday', 'Pending today', [
+    'status' => 'pending',
+    'created' => ['from' => new DateTimeImmutable('today'), 'to' => new DateTimeImmutable('today')],
+]);
+```
+
+Selecting a preset replaces all current filters and returns to the first page.
+Sorting and page size stay unchanged. You can edit the filters afterwards.
+Reset still follows `setDefaultFilter()`. No presets are shown by default.
 
 ## Default filter values
 
