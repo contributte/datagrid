@@ -89,7 +89,11 @@ trait DateFilterTests
 
 	private function dateResultIds(IDataSource $source): array
 	{
-		$ids = array_map(static fn ($row): int => (int) (is_array($row) || $row instanceof \ArrayAccess ? $row['id'] : $row->id), $source->getData());
+		$ids = [];
+		foreach ($source->getData() as $row) {
+			$ids[] = (int) (is_array($row) || $row instanceof \ArrayAccess ? $row['id'] : $row->id);
+		}
+
 		sort($ids);
 
 		return $ids;

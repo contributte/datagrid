@@ -11,6 +11,7 @@ parameters:
 	paths:
 		- src
 		- tests
+		- tests/Cases/DataSources/SqlDateFilterTest.phpt # Exercises the shared date-filter test trait in static analysis.
 
 	ignoreErrors:
 		-

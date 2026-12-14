@@ -154,7 +154,8 @@ final class SqlDateFilterTest extends TestCase
 				Environment::skip('Test requires pdo_mysql.');
 			}
 
-			$port = getenv('DATAGRID_TEST_MYSQL_PORT') ?: '3306';
+			$port = getenv('DATAGRID_TEST_MYSQL_PORT');
+			$port = $port === false || $port === '' ? '3306' : $port;
 			try {
 				$connection = new Connection('mysql:host=127.0.0.1;port=' . $port . ';dbname=tests', 'root', '');
 			} catch (ConnectionException $e) {
@@ -163,6 +164,8 @@ final class SqlDateFilterTest extends TestCase
 				}
 
 				Environment::skip('MySQL test database is unavailable.');
+
+				return;
 			}
 		} else {
 			$connection = new Connection('sqlite::memory:', null, null, ['formatDateTime' => 'Y-m-d H:i:s']);
