@@ -114,12 +114,13 @@ class DibiFluentDataSource extends FilterableDataSource implements IDataSource, 
 			$date = DateTimeHelper::tryConvertToFilterDate($conditions[$filter->getColumn()], $filter->getPhpFormat());
 
 			if ($this->indexFriendlyDateFilter) {
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($date);
 				$this->dataSource->where(
-					'%n >= ? AND %n < ?',
+					'%n >= ? AND %n ' . $operator . ' ?',
 					$filter->getColumn(),
 					$date->format('Y-m-d'),
 					$filter->getColumn(),
-					DateTimeHelper::getNextDay($date)->format('Y-m-d')
+					$upperBound
 				);
 			} else {
 				$this->dataSource->where('DATE(%n) = ?', $filter->getColumn(), $date->format('Y-m-d'));
@@ -153,7 +154,8 @@ class DibiFluentDataSource extends FilterableDataSource implements IDataSource, 
 			try {
 				$dateTo = DateTimeHelper::tryConvertToFilterDate($valueTo, $filter->getPhpFormat());
 				if ($this->indexFriendlyDateFilter) {
-					$this->dataSource->where('%n < ?', $filter->getColumn(), DateTimeHelper::getNextDay($dateTo)->format('Y-m-d'));
+					[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($dateTo);
+					$this->dataSource->where('%n ' . $operator . ' ?', $filter->getColumn(), $upperBound);
 				} else {
 					$this->dataSource->where('DATE(%n) <= ?', $filter->getColumn(), $dateTo->format('Y-m-d'));
 				}

@@ -190,9 +190,10 @@ class NetteDatabaseDataSource extends FilterableDataSource implements IDataSourc
 			$date = DateTimeHelper::tryConvertToFilterDate($conditions[$filter->getColumn()], $filter->getPhpFormat());
 
 			if ($this->indexFriendlyDateFilter) {
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($date);
 				$this->addWhereCondition(
-					sprintf('%s >= ? AND %s < ?', $filter->getColumn(), $filter->getColumn()),
-					[$date->format('Y-m-d'), DateTimeHelper::getNextDay($date)->format('Y-m-d')]
+					sprintf('%s >= ? AND %s %s ?', $filter->getColumn(), $filter->getColumn(), $operator),
+					[$date->format('Y-m-d'), $upperBound]
 				);
 			} else {
 				$this->addWhereCondition(
@@ -229,10 +230,12 @@ class NetteDatabaseDataSource extends FilterableDataSource implements IDataSourc
 			try {
 				$dateTo = DateTimeHelper::tryConvertToFilterDate($valueTo, $filter->getPhpFormat());
 
-				$this->addWhereCondition(
-					sprintf($this->indexFriendlyDateFilter ? '%s < ?' : 'DATE(%s) <= ?', $filter->getColumn()),
-					[($this->indexFriendlyDateFilter ? DateTimeHelper::getNextDay($dateTo) : $dateTo)->format('Y-m-d')]
-				);
+				if ($this->indexFriendlyDateFilter) {
+					[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($dateTo);
+					$this->addWhereCondition(sprintf('%s %s ?', $filter->getColumn(), $operator), [$upperBound]);
+				} else {
+					$this->addWhereCondition(sprintf('DATE(%s) <= ?', $filter->getColumn()), [$dateTo->format('Y-m-d')]);
+				}
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
 			}

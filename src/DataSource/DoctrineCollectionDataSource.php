@@ -15,6 +15,7 @@ use Contributte\Datagrid\Utils\DateTimeHelper;
 use Contributte\Datagrid\Utils\Sorting;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\Common\Collections\Criteria;
+use Doctrine\Common\Collections\Expr\Comparison;
 use Doctrine\Common\Collections\Order;
 use Doctrine\Common\Collections\Selectable;
 use LogicException;
@@ -119,9 +120,10 @@ final class DoctrineCollectionDataSource extends FilterableDataSource implements
 		foreach ($filter->getCondition() as $value) {
 			try {
 				$date = DateTimeHelper::tryConvertToFilterDate($value, $filter->getPhpFormat());
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($date, 'Y-m-d 00:00:00');
 
 				$from = Criteria::expr()->gte($filter->getColumn(), $date->format('Y-m-d 00:00:00'));
-				$to = Criteria::expr()->lt($filter->getColumn(), DateTimeHelper::getNextDay($date)->format('Y-m-d 00:00:00'));
+				$to = new Comparison($filter->getColumn(), $operator, $upperBound);
 
 				$this->criteria->andWhere($from)->andWhere($to);
 			} catch (DatagridDateTimeHelperException) {
@@ -153,8 +155,9 @@ final class DoctrineCollectionDataSource extends FilterableDataSource implements
 		if ($valueTo) {
 			try {
 				$dateTo = DateTimeHelper::tryConvertToFilterDate($valueTo, $filter->getPhpFormat());
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($dateTo, 'Y-m-d 00:00:00');
 
-				$expr = Criteria::expr()->lt($filter->getColumn(), DateTimeHelper::getNextDay($dateTo)->format('Y-m-d 00:00:00'));
+				$expr = new Comparison($filter->getColumn(), $operator, $upperBound);
 				$this->criteria->andWhere($expr);
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value

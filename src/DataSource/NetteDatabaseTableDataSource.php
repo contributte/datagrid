@@ -136,10 +136,11 @@ class NetteDatabaseTableDataSource extends FilterableDataSource implements IData
 			$date = DateTimeHelper::tryConvertToFilterDate($conditions[$filter->getColumn()], $filter->getPhpFormat());
 
 			if ($this->indexFriendlyDateFilter) {
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($date);
 				$this->dataSource->where(
-					sprintf('%s >= ? AND %s < ?', $filter->getColumn(), $filter->getColumn()),
+					sprintf('%s >= ? AND %s %s ?', $filter->getColumn(), $filter->getColumn(), $operator),
 					$date->format('Y-m-d'),
-					DateTimeHelper::getNextDay($date)->format('Y-m-d')
+					$upperBound
 				);
 			} else {
 				$this->dataSource->where(sprintf('DATE(%s) = ?', $filter->getColumn()), $date->format('Y-m-d'));
@@ -176,7 +177,8 @@ class NetteDatabaseTableDataSource extends FilterableDataSource implements IData
 			try {
 				$dateTo = DateTimeHelper::tryConvertToFilterDate($valueTo, $filter->getPhpFormat());
 				if ($this->indexFriendlyDateFilter) {
-					$this->dataSource->where(sprintf('%s < ?', $filter->getColumn()), DateTimeHelper::getNextDay($dateTo)->format('Y-m-d'));
+					[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($dateTo);
+					$this->dataSource->where(sprintf('%s %s ?', $filter->getColumn(), $operator), $upperBound);
 				} else {
 					$this->dataSource->where(
 						sprintf('DATE(%s) <= ?', $filter->getColumn()),

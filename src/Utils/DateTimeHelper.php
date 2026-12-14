@@ -75,6 +75,31 @@ final class DateTimeHelper
 	}
 
 	/**
+	 * @internal
+	 * @return array{'<'|'<=', DateTimeImmutable}
+	 */
+	public static function getFilterDateUpperBound(DateTimeInterface $date): array
+	{
+		// Year 10000 sorts before year 9999 in text and is outside MySQL's DATETIME range.
+		if ($date->format('Y-m-d') === '9999-12-31') {
+			return ['<=', DateTimeImmutable::createFromInterface($date)->setTime(23, 59, 59, 999999)];
+		}
+
+		return ['<', self::getNextDay($date)];
+	}
+
+	/**
+	 * @internal
+	 * @return array{'<'|'<=', string}
+	 */
+	public static function getFilterDateSqlUpperBound(DateTimeInterface $date, string $nextDayFormat = 'Y-m-d'): array
+	{
+		[$operator, $upperBound] = self::getFilterDateUpperBound($date);
+
+		return [$operator, $upperBound->format($operator === '<' ? $nextDayFormat : 'Y-m-d H:i:s.u')];
+	}
+
+	/**
 	 * Try to convert string into \DateTime object
 	 *
 	 * @param array|string[] $formats

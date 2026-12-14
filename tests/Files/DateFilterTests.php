@@ -63,6 +63,30 @@ trait DateFilterTests
 		}
 	}
 
+	public function testLastFourDigitCalendarDay(): void
+	{
+		$day = '9999-12-31';
+		$rows = [
+			['id' => 1, 'created' => '9999-12-30 23:59:59.999999'],
+			['id' => 2, 'created' => $day . ' 00:00:00'],
+			['id' => 3, 'created' => $day . ' 23:59:59.999999'],
+		];
+		$grid = (new TestingDatagridFactory())->createTestingDatagrid();
+		$date = new FilterDate($grid, 'created', 'Created', 'created');
+		$date->setFormat('Y-m-d', 'yyyy-mm-dd');
+		$date->setValue($day);
+		$source = $this->createDateSource($rows);
+		$source->filter([$date]);
+		Assert::same([2, 3], $this->dateResultIds($source));
+
+		$range = new FilterDateRange($grid, 'created', 'Created', 'created', 'To');
+		$range->setFormat('Y-m-d', 'yyyy-mm-dd');
+		$range->setValue(['from' => '', 'to' => $day]);
+		$source = $this->createDateSource($rows);
+		$source->filter([$range]);
+		Assert::same([1, 2, 3], $this->dateResultIds($source));
+	}
+
 	abstract protected function createDateSource(array $rows): IDataSource;
 
 	protected function assertMidnightTransitionTextBoundaries(): void

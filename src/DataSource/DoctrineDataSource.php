@@ -194,10 +194,11 @@ class DoctrineDataSource extends FilterableDataSource implements IDataSource, IA
 			try {
 				$date = DateTimeHelper::tryConvertToFilterDate($value, $filter->getPhpFormat());
 				$c = $this->checkAliases($column);
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($date, 'Y-m-d 00:00:00');
 
-				$this->dataSource->andWhere(sprintf('%s >= :%s AND %s < :%s', $c, $p1, $c, $p2))
+				$this->dataSource->andWhere(sprintf('%s >= :%s AND %s %s :%s', $c, $p1, $c, $operator, $p2))
 					->setParameter($p1, $date->format('Y-m-d 00:00:00'))
-					->setParameter($p2, DateTimeHelper::getNextDay($date)->format('Y-m-d 00:00:00'));
+					->setParameter($p2, $upperBound);
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
 			}
@@ -230,13 +231,11 @@ class DoctrineDataSource extends FilterableDataSource implements IDataSource, IA
 		if ($valueTo) {
 			try {
 				$dateTo = DateTimeHelper::tryConvertToFilterDate($valueTo, $filter->getPhpFormat());
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateSqlUpperBound($dateTo, 'Y-m-d 00:00:00');
 
 				$p = $this->getPlaceholder();
 
-				$this->dataSource->andWhere(sprintf('%s < :%s', $c, $p))->setParameter(
-					$p,
-					DateTimeHelper::getNextDay($dateTo)->format('Y-m-d 00:00:00')
-				);
+				$this->dataSource->andWhere(sprintf('%s %s :%s', $c, $operator, $p))->setParameter($p, $upperBound);
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
 			}
