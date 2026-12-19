@@ -3,43 +3,30 @@ import { DatagridPlugin } from "../../types";
 
 export class ItemDetailPlugin implements DatagridPlugin {
 	onDatagridInit(datagrid: Datagrid): boolean {
-		datagrid.el.querySelectorAll<HTMLElement>("[data-toggle-detail-grid]")
-			.forEach((el) => {
-				if (el.getAttribute("data-toggle-detail-grid") !== datagrid.name) return;
-				const toggleId = el.getAttribute("data-toggle-detail")!;
+		datagrid.ajax.addEventListener("interact", (e) => {
+			const el = e.detail.element;
+			if (!el.hasAttribute("data-toggle-detail")) return;
+			if (el.getAttribute("data-toggle-detail-grid-fullname") !== datagrid.name) return;
 
+			const contentRow = datagrid.el.querySelector<HTMLElement>(
+				`.${CSS.escape(`item-detail-${datagrid.name}-id-${el.getAttribute("data-toggle-detail")}`)}`
+			);
+			if (!contentRow) return;
 
-				el.addEventListener("click", (e) => {
-					const contentRow = datagrid.el.querySelector<HTMLElement>(
-						`.item-detail-${datagrid.name}-id-${toggleId}`
-					);
+			contentRow.classList.add("datagrid--content-row");
+			contentRow.classList.toggle("is-active");
 
-					const gridRow = el.closest('tr');
-
-					if (contentRow) {
-						// const div = contentRow.querySelector<HTMLDivElement>("td > div");
-						// if (div && !el.classList.contains("datagrid--slide-toggle")) {
-						// 	attachSlideToggle(div, el);
-						// } TODO: fix
-						contentRow.classList.add("datagrid--content-row")
-						contentRow.classList.toggle("is-active");
-
-					}
-
-					datagrid.ajax.addEventListener("before", (e) => {
-						if (e.detail.params.url.includes(`do=${datagrid.name}-getItemDetail`) && e.detail.params.url.includes(`grid-id=${toggleId}`)) {
-							e.stopPropagation();
-							e.preventDefault();
-						}
-					})
-				})
-			});
+			// Once loaded, the detail is only toggled locally instead of being fetched again
+			if (contentRow.childElementCount > 0) {
+				e.preventDefault();
+			}
+		});
 
 		datagrid.ajax.addEventListener("success", ({detail: {payload}}) => {
-			if (payload._datagrid_redraw_item_id && payload._datagrid_redraw_item_class) {
+			if (payload._datagrid_redrawItem_id && payload._datagrid_redrawItem_class) {
 				datagrid.el.querySelector<HTMLTableRowElement>(
-					`tr[data-id='${payload._datagrid_redraw_item_id}']`
-				)?.setAttribute("class", payload._datagrid_redraw_item_class)
+					`tr[data-id='${payload._datagrid_redrawItem_id}']`
+				)?.setAttribute("class", payload._datagrid_redrawItem_class)
 			}
 		})
 
