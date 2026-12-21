@@ -34,14 +34,7 @@ final class DoctrineDataSourceTest extends BaseDataSourceTest
 	{
 		$this->setUpDatabase();
 
-		$config = ORMSetup::createAttributeMetadataConfiguration([__DIR__], true);
-
-		// ORM 3 with symfony/var-exporter 8 has no LazyGhost proxies, native lazy objects (PHP 8.4+) are required
-		if (PHP_VERSION_ID >= 80400 && method_exists($config, 'enableNativeLazyObjects')) {
-			$config->enableNativeLazyObjects(true);
-		}
-
-		$entityManager = new EntityManager($this->db, $config);
+		$entityManager = $this->createEntityManager();
 
 		$queryBuilder = $entityManager->getRepository(User::class)->createQueryBuilder('e');
 
@@ -62,8 +55,7 @@ final class DoctrineDataSourceTest extends BaseDataSourceTest
 			$this->db->insert('dated_items', $row);
 		}
 
-		$config = Setup::createAnnotationMetadataConfiguration([__DIR__ . '/tmp'], true);
-		$entityManager = EntityManager::create($this->db, $config);
+		$entityManager = $this->createEntityManager();
 		$this->assertPartialDateFilters(
 			static fn (): DoctrineDataSource => new DoctrineDataSource($entityManager->getRepository(DatedItem::class)->createQueryBuilder('e')->orderBy('e.id'), 'id')
 		);
@@ -77,8 +69,7 @@ final class DoctrineDataSourceTest extends BaseDataSourceTest
 			$this->db->insert('date_rows', $row);
 		}
 
-		$config = Setup::createAnnotationMetadataConfiguration([__DIR__ . '/tmp'], true);
-		$entityManager = EntityManager::create($this->db, $config);
+		$entityManager = $this->createEntityManager();
 
 		return new DoctrineDataSource($entityManager->getRepository(DateRow::class)->createQueryBuilder('e'), 'id');
 	}
@@ -98,6 +89,18 @@ final class DoctrineDataSourceTest extends BaseDataSourceTest
 		foreach ($this->data as $row) {
 			$this->db->insert('users', $row);
 		}
+	}
+
+	private function createEntityManager(): EntityManager
+	{
+		$config = ORMSetup::createAttributeMetadataConfiguration([__DIR__], true);
+
+		// ORM 3 with symfony/var-exporter 8 has no LazyGhost proxies, native lazy objects (PHP 8.4+) are required
+		if (PHP_VERSION_ID >= 80400 && method_exists($config, 'enableNativeLazyObjects')) {
+			$config->enableNativeLazyObjects(true);
+		}
+
+		return new EntityManager($this->db, $config);
 	}
 
 }
@@ -160,16 +163,16 @@ class User
 
 }
 
-/**
- * @Entity @Table(name="dated_items")
- */
+#[ORM\Entity]
+#[ORM\Table(name: 'dated_items')]
 class DatedItem
 {
 
-	/** @Id @Column(type="integer") */
+	#[ORM\Id]
+	#[ORM\Column(type: 'integer')]
 	public int $id;
 
-	/** @Column(type="string") */
+	#[ORM\Column(type: 'string')]
 	public string $created;
 
 }
@@ -212,16 +215,16 @@ class SortableNullsWalker extends SqlWalker
 
 }
 
-/**
- * @Entity @Table(name="date_rows")
- */
+#[ORM\Entity]
+#[ORM\Table(name: 'date_rows')]
 class DateRow
 {
 
-	/** @Id @Column(type="integer") */
+	#[ORM\Id]
+	#[ORM\Column(type: 'integer')]
 	public int $id;
 
-	/** @Column(type="string") */
+	#[ORM\Column(type: 'string')]
 	public string $created;
 
 }
