@@ -14,6 +14,7 @@ use Contributte\Datagrid\Filter\FilterText;
 use Contributte\Datagrid\Utils\ArraysHelper;
 use Contributte\Datagrid\Utils\DateTimeHelper;
 use Contributte\Datagrid\Utils\Sorting;
+use Nette\Utils\ArrayHash;
 use Nextras\Orm\Collection\DbalCollection;
 use Nextras\Orm\Collection\Expression\LikeExpression;
 use Nextras\Orm\Collection\ICollection;
@@ -31,6 +32,31 @@ class NextrasDataSource extends FilterableDataSource implements IDataSource, IAg
 	public function getCount(): int
 	{
 		return $this->dataSource->countStored();
+	}
+
+	public function filter(array $filters): void
+	{
+		foreach ($filters as $filter) {
+			$callback = $filter->getConditionCallback();
+
+			if ($callback === null || !$filter->isValueSet()) {
+				parent::filter([$filter]);
+
+				continue;
+			}
+
+			$value = $filter->getValue();
+
+			if (is_array($value)) {
+				$value = ArrayHash::from($value);
+			}
+
+			$result = $callback($this->dataSource, $value);
+
+			if ($result instanceof ICollection) {
+				$this->dataSource = $result;
+			}
+		}
 	}
 
 	/**

@@ -12,7 +12,9 @@ use Nette\Caching\Storages\DevNullStorage;
 use Nette\Utils\Arrays;
 use Nextras\Dbal\Connection;
 use Nextras\Dbal\Drivers\Exception\ConnectionException;
+use Nextras\Orm\Collection\DbalCollection;
 use Nextras\Orm\Collection\Expression\LikeExpression;
+use Nextras\Orm\Collection\ICollection;
 use Nextras\Orm\Entity\Entity;
 use Nextras\Orm\Mapper\Dbal\DbalMapper;
 use Nextras\Orm\Mapper\Dbal\DbalMapperCoordinator;
@@ -55,6 +57,30 @@ final class NextrasDataSourceTest extends BaseDataSourceTest
 
 		$this->ds->filter([$filter]);
 		Assert::same(2, $this->ds->getCount());
+	}
+
+	public function testFilterConditionReturningCollection(): void
+	{
+		$filter = new FilterText($this->grid, 'a', 'b', ['name']);
+		$filter->setValue('John Red');
+		$filter->setCondition(
+			static fn (ICollection $collection, string $value): ICollection => $collection->findBy(['name' => $value])
+		);
+
+		$this->ds->filter([$filter]);
+		Assert::same(1, $this->ds->getCount());
+	}
+
+	public function testFilterConditionModifyingQueryBuilder(): void
+	{
+		$filter = new FilterText($this->grid, 'a', 'b', ['name']);
+		$filter->setValue('John Red');
+		$filter->setCondition(static function (DbalCollection $collection, string $value): void {
+			$collection->getQueryBuilder()->andWhere('[name] = %s', $value);
+		});
+
+		$this->ds->filter([$filter]);
+		Assert::same(1, $this->ds->getCount());
 	}
 
 	protected function setUp(): void
