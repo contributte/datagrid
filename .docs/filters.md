@@ -13,6 +13,7 @@
 - [FilterDate](#filterdate)
 - [FilterRange](#filterrange)
 - [FilterDateRange](#filterdaterange)
+- [Filter presets](#filter-presets)
 - [Default filter values](#default-filter-values)
     - [Resetting filter to default values](#resetting-filter-to-default-values)
 - [Filters rendering](#filters-rendering)
@@ -20,6 +21,7 @@
 - [Storage - filters / filter values changed](#storage---filters--filter-values-changed)
 - [URL refreshing - history API](#url-refreshing---history-api)
 - [Auto submit](#auto-submit)
+- [Shareable filter URLs](#shareable-filter-urls)
 
 -----
 
@@ -39,7 +41,7 @@ $grid->addColumnText('name', 'Name')
 	->setFilterText();
 ```
 
-There are several filter classes and they all have some common behaviour and properties. Let's start with parameters, I will take a `FiterText` as an example.
+There are several filter classes and they all have some common behaviour and properties. Let's start with parameters, I will take a `FilterText` as an example.
 
 ```php
 /**
@@ -107,7 +109,7 @@ There is how the default FilterText template looks like:
  *}
 
 <div class="row">
-	{label $input class =>; 'col-sm-3 control-label' /}
+	{label $input class => 'col-sm-3 control-label' /}
 	<div class="col-sm-9">
 		{input $input, class => 'form-control form-control-sm', data-autosubmit => true}
 	</div>
@@ -163,6 +165,18 @@ $grid->addFilterText('name', 'Name')
 	->setConjunctionSearch();
 ```
 
+### Quoted phrases (opt-in)
+
+Use double quotes to group words into one search term, e.g. `"red blue" paint`
+searches for `red blue` and `paint`:
+
+```php
+$grid->addFilterText('name', 'Search', ['name', 'address'])
+	->setQuotedPhraseSearch();
+```
+
+This option is off by default. Elasticsearch ignores it.
+
 ## FilterSelect
 
 `FilterSelect` has one more parameter - options:
@@ -183,15 +197,15 @@ Again, you can use custom condition callback, the same in all other filters.
 Api of `FilterMultiSelect` is the same as of FilterSelect
 
 ```php
-$grid->addFilterMultiSelect('status', 'Status:', [1 => 'On', 2 => 'Off', 2 => 'Another option']);
+$grid->addFilterMultiSelect('status', 'Status:', [1 => 'On', 2 => 'Off', 3 => 'Another option']);
 ```
 
-Keep in mind that `FilterMultiSelect` uses `bootstrap-select` JS library. Read more on [Introduction](index.md).
+Keep in mind that `FilterMultiSelect` uses a selectpicker JS library. Read more in [Assets](assets.md).
 
 ## FilterDate
 
 ```php
-$grid->addFilterDate('created', 'User registerd on');
+$grid->addFilterDate('created', 'User registered on');
 ```
 
 This filter also has some special features. First, it shows datepicker. Second, You can set date format. Sadly, JavaScript has different date formatting modifiers, so you have to set them both at once:
@@ -201,9 +215,17 @@ This filter also has some special features. First, it shows datepicker. Second, 
  * This is default formatting
  * $php_format, $js_format
  */
-$grid->addFilterDate('created', 'User registerd on')
+$grid->addFilterDate('created', 'User registered on')
 	->setFormat('j. n. Y', 'd. m. yyyy');
 ```
+
+**Behavior change:** `FilterDate` and `FilterDateRange` now parse text only in the configured PHP format,
+rejecting invalid calendar dates and other formats instead of guessing with `strtotime()`.
+Numeric day/month formats ending in `Y` or `y` also accept an omitted year (for example,
+`12.5.` with `j. n. Y`); this always means the current year in the application's timezone,
+so `28.12.` entered in January is in the future.
+Invalid inputs follow the data source's existing policy;
+custom condition callbacks still receive the raw input.
 
 ## FilterRange
 
@@ -220,6 +242,36 @@ $grid->addFilterRange('price_range', 'Price:', 'price');
 ```php
 $grid->addFilterDateRange('date_created', 'User registered:');
 ```
+
+### Date comparisons
+
+Nette Selection, Nette SQL and Dibi Fluent use index-friendly calendar-day ranges
+by default (`column >= day AND column < next_day`); Doctrine, Doctrine Collection
+and Nextras also use an exclusive next-day upper bound to include fractional seconds.
+For timezone-bearing or noncanonical text, call `setIndexFriendlyDateFilter(false)`
+on the Nette or Dibi data source to retain its legacy `DATE(column)` comparisons.
+MSSQL-specific overrides, input parsing and custom filter callbacks are unchanged.
+
+## Filter presets
+
+Register named combinations after adding the filters. Each preset appears as a link above the grid.
+Use the same value shapes as for default filters. Dates can be strings in the filter's PHP format
+or `DateTimeInterface` objects.
+
+```php
+$grid->addFilterSelect('status', 'Status', ['pending' => 'Pending', 'done' => 'Done']);
+$grid->addFilterDateRange('created', 'Created')->setFormat('Y-m-d', 'yyyy-mm-dd');
+
+$grid->addFilterPreset('pending', 'Pending', ['status' => 'pending']);
+$grid->addFilterPreset('pendingToday', 'Pending today', [
+    'status' => 'pending',
+    'created' => ['from' => new DateTimeImmutable('today'), 'to' => new DateTimeImmutable('today')],
+]);
+```
+
+Selecting a preset replaces all current filters and returns to the first page.
+Sorting and page size stay unchanged. You can edit the filters afterwards.
+Reset still follows `setDefaultFilter()`. No presets are shown by default.
 
 ## Default filter values
 
@@ -245,10 +297,10 @@ $grid->setDefaultFilter(['status' => [1], 'age' => ['from' => 18]]);
 
 ### Resetting filter to default values
 
-By default, once you reset the filter, default fitler values are applied. If you don't want to apply them after resetting the filter, pass false as a second parameter to `Datagrid::setDefaultFilter()`:
+By default, once you reset the filter, default filter values are applied. If you don't want to apply them after resetting the filter, pass false as a second parameter to `Datagrid::setDefaultFilter()`:
 
 ```php
-$grid->setDefaultFilter('id' => 10, false);
+$grid->setDefaultFilter(['id' => 10], false);
 ```
 
 ## Filters rendering
@@ -301,3 +353,21 @@ Datagrid filter is submitted automatically after keypress (there is of course a 
 ```php
 $grid->setAutoSubmit(false);
 ```
+
+## Shareable filter URLs
+
+By default, the filter form uses the POST method, which means filter values are not reflected in the browser URL and cannot be shared via a link (e.g. in an email).
+
+To make filter values part of the URL, switch the form method to GET:
+
+```php
+Datagrid::$formMethod = 'GET';
+```
+
+With GET method, after applying filters the browser URL will contain the filter values as query parameters. Sharing or bookmarking that URL will open the grid with the same filters pre-applied.
+
+Resetting filters works correctly — the reset action redirects to a clean URL without filter parameters.
+
+> **Note:** `$formMethod` is a static property, so changing it affects all datagrid instances on the page.
+>
+> Keep in mind that filter values will be visible in the URL and in server access logs. Avoid using GET method if filters may contain sensitive data.

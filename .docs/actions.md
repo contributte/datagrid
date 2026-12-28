@@ -75,7 +75,7 @@ Action title can be defined by custom callback same as title or class.
 ```php
 $grid->addAction('delete', '', 'delete!')
 	->setIcon('trash')
-	->setTitle('Smazat')
+	->setTitle('Delete')
 	->setClass('btn btn-xs btn-danger <strong class="text-danger">ajax</strong>')
 	->setConfirmation(
 		new StringConfirmation('Do you really want to delete row %s?', 'name') // Second parameter is optional
@@ -94,6 +94,30 @@ $grid->addAction('delete', '', 'delete!')
 		)
 	);
 ```
+
+### Using Bootstrap modal for confirmation
+
+If you'd like to display the confirmation prompt using a Bootstrap modal instead of the native `window.confirm`, simply include the following HTML snippet in your template:
+
+```html
+<div class="modal fade" id="datagridConfirmModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete confirmation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="datagridConfirmMessage"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="datagridConfirmOk">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+```
+
+The confirmation message is forwarded and displayed in the modal window. If the modal is not present in the template, the plugin will fall back to using the native window.confirm.
 
 # Ajax
 
@@ -126,7 +150,7 @@ When you are updating row data (i.e. status), you can send only one row as snipp
 ```php
 public function handleSetStatus($id, $status)
 {
-	$this->connection->update('example', ['status' => $satatus])
+	$this->connection->update('example', ['status' => $status])
 		->where('id = ?', $id)
 		->execute();
 
@@ -138,7 +162,7 @@ public function handleSetStatus($id, $status)
 	} else {
 		$this->redirect('this');
 	}
-
+}
 ```
 
 # Sortable
@@ -247,6 +271,11 @@ Also, when you are using datagrid in component, you have to alter the name a bit
 $grid->setSortableHandler('myComponent:sort!');
 ```
 
+When you have nested components, eg. `MyChildComponent` used inside of `MyComponent`, you can set handler like this:
+```php
+$grid->setSortableHandler('myComponent:myChildComponent:sort!');
+```
+
 # MultiAction
 
 Same as there is column status with pretty dropdown menu, the datagrid comes with similar dropdown menu for actions. It is called MultiAction:
@@ -329,6 +358,41 @@ Datagrid user template:
 		{/formContainer}
 	{/formContainer}
 
+```
+
+### Default values
+
+Setting a default value via `{input name, value => $item->name}` only works for controls that
+carry their value in the `value` HTML attribute (like `<input>`). It does **not** work for
+`<textarea>`, `<select>` or checkboxes, whose value is not rendered as an attribute.
+
+To set default values reliably for any control type, use the `onSetDefaults` callback. It receives
+the per-item container together with the item, so you can call `setDefaults()` on it. Defaults are
+applied only while the detail is being displayed, never over submitted values:
+
+```php
+$grid->setItemsDetailForm(function(Nette\Forms\Container $container): void {
+	$container->addTextArea('description');
+
+	$container->addSubmit('save', 'Save');
+});
+
+$grid->getItemDetailForm()->onSetDefaults[] = function(Nette\Forms\Container $container, $item): void {
+	$container->setDefaults([
+		'description' => $item->description,
+	]);
+};
+```
+
+```latte
+{block detail}
+	{formContainer items_detail_form}
+		{formContainer items_detail_form_$item->id}
+			{input description}
+			{input save}
+		{/formContainer}
+	{/formContainer}
+{/block}
 ```
 
 ## Item detail template variables

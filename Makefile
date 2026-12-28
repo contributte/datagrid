@@ -1,4 +1,4 @@
-.PHONY: install qa cs csf phpstan tests coverage
+.PHONY: install qa cs csf phpstan tests coverage playwright
 
 install:
 	composer update
@@ -23,7 +23,10 @@ tests:
 
 coverage:
 ifdef GITHUB_ACTION
-	vendor/bin/tester -s -p phpdbg --colors 1 -C --coverage coverage.xml --coverage-src src tests/Cases
+	vendor/bin/tester -s -p php --colors 1 -C --coverage coverage.xml --coverage-src src tests/Cases
 else
-	vendor/bin/tester -s -p phpdbg --colors 1 -C --coverage coverage.html --coverage-src src tests/Cases
+	vendor/bin/tester -s -p php --colors 1 -C --coverage coverage.html --coverage-src src tests/Cases
 endif
+
+playwright:
+	npm run test:browser

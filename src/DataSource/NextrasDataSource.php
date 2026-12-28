@@ -119,12 +119,12 @@ class NextrasDataSource extends FilterableDataSource implements IDataSource, IAg
 	{
 		foreach ($filter->getCondition() as $column => $value) {
 			try {
-				$date = DateTimeHelper::tryConvertToDateTime($value, [$filter->getPhpFormat()]);
-				$date_end = clone $date;
+				$date = DateTimeHelper::tryConvertToFilterDate($value, $filter->getPhpFormat());
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateUpperBound($date);
 
 				$this->dataSource = $this->dataSource->findBy([
-					$this->prepareColumn($column) . '>=' => $date->setTime(0, 0, 0),
-					$this->prepareColumn($column) . '<=' => $date_end->setTime(23, 59, 59),
+					$this->prepareColumn($column) . '>=' => (clone $date)->setTime(0, 0, 0),
+					$this->prepareColumn($column) . $operator => $upperBound,
 				]);
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
@@ -143,11 +143,11 @@ class NextrasDataSource extends FilterableDataSource implements IDataSource, IAg
 
 		if ($valueFrom) {
 			try {
-				$dateFrom = DateTimeHelper::tryConvertToDateTime(
+				$dateFrom = DateTimeHelper::tryConvertToFilterDate(
 					$valueFrom,
-					[$filter->getPhpFormat()]
+					$filter->getPhpFormat()
 				);
-				$dataCondition[$this->prepareColumn($filter->getColumn()) . '>='] = $dateFrom->setTime(0, 0, 0);
+				$dataCondition[$this->prepareColumn($filter->getColumn()) . '>='] = (clone $dateFrom)->setTime(0, 0, 0);
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
 			}
@@ -155,11 +155,12 @@ class NextrasDataSource extends FilterableDataSource implements IDataSource, IAg
 
 		if ($valueTo) {
 			try {
-				$dateTo = DateTimeHelper::tryConvertToDateTime(
+				$dateTo = DateTimeHelper::tryConvertToFilterDate(
 					$valueTo,
-					[$filter->getPhpFormat()]
+					$filter->getPhpFormat()
 				);
-				$dataCondition[$this->prepareColumn($filter->getColumn()) . '<='] = $dateTo->setTime(23, 59, 59);
+				[$operator, $upperBound] = DateTimeHelper::getFilterDateUpperBound($dateTo);
+				$dataCondition[$this->prepareColumn($filter->getColumn()) . $operator] = $upperBound;
 			} catch (DatagridDateTimeHelperException) {
 				// ignore the invalid filter value
 			}
@@ -206,7 +207,7 @@ class NextrasDataSource extends FilterableDataSource implements IDataSource, IAg
 					$preparedColumn => $value,
 				];
 			} else {
-				$words = $filter->hasSplitWordsSearch() === false ? [$value] : explode(' ', $value);
+				$words = $filter->getSearchTerms((string) $value);
 
 				foreach ($words as $word) {
 					$conditions[] = [

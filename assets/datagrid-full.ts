@@ -28,6 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
 		.forEach(el => new Dropdown(el))
 
 	// Initialize Naja (nette ajax)
+	naja.defaultOptions.history = false;
 	naja.formsHandler.netteForms = netteForms;
 	naja.initialize();
 
@@ -44,7 +45,10 @@ document.addEventListener("DOMContentLoaded", () => {
 				new NetteFormsPlugin(netteForms),
 				new SortablePlugin(new SortableJS()),
 				new DatepickerPlugin(new VanillaDatepicker({ buttonClass: 'btn' })),
-				new SelectpickerPlugin(new TomSelect(Select)),
+				new SelectpickerPlugin(new TomSelect(Select, {
+					plugins: ['clear_button'],
+					maxOptions: null,
+				})),
 				new TreeViewPlugin(),
 			],
 		},

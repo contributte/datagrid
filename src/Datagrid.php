@@ -43,12 +43,11 @@ use Contributte\Datagrid\Toolbar\ToolbarButton;
 use Contributte\Datagrid\Utils\ArraysHelper;
 use Contributte\Datagrid\Utils\ItemDetailForm;
 use Contributte\Datagrid\Utils\Sorting;
-use DateTime;
+use DateTimeInterface;
 use InvalidArgumentException;
 use Nette\Application\Attributes\Persistent;
+use Nette\Application\BadRequestException;
 use Nette\Application\ForbiddenRequestException;
-use Nette\Application\IPresenter;
-use Nette\Application\Request;
 use Nette\Application\UI\Component;
 use Nette\Application\UI\Control;
 use Nette\Application\UI\Form;
@@ -265,6 +264,9 @@ class Datagrid extends Control
 
 	protected ?IStateStorage $stateStorage = null;
 
+	/** @var array<string, array{label: string, values: array}> */
+	private array $filterPresets = [];
+
 	private ?string $customPaginatorTemplate = null;
 
 	private ?string $componentFullName = null;
@@ -370,16 +372,35 @@ class Datagrid extends Control
 		 */
 		$rows = [];
 
-		$items = $this->redrawItem !== [] ? $this->dataModel->filterRow($this->redrawItem) : $this->dataModel->filterData(
-			$this->getPaginator(),
-			$this->createSorting($this->sort, $this->sortCallback),
-			$this->assembleFilters()
-		);
+		$items = $this->redrawItem !== [] && !($this->columnsSummary instanceof ColumnsSummary)
+			? $this->dataModel->filterRow($this->redrawItem)
+			: $this->dataModel->filterData(
+				$this->getPaginator(),
+				$this->createSorting($this->sort, $this->sortCallback),
+				$this->assembleFilters()
+			);
 
 		$hasGroupActionOnRows = false;
 
 		foreach ($items as $item) {
-			$rows[] = $row = new Row($this, $item, $this->getPrimaryKey());
+			$row = new Row($this, $item, $this->getPrimaryKey());
+
+			/**
+			 * When iterating all items (for ColumnsSummary), skip rows that are not the redraw target.
+			 * The Row object is still created above so ColumnsSummary::add() is called for every row.
+			 */
+			if ($this->redrawItem !== []) {
+				$redrawKey = array_key_first($this->redrawItem);
+
+				if ((string) $row->getValue($redrawKey) !== (string) $this->redrawItem[$redrawKey]) {
+					continue;
+				}
+
+				$this->getPresenterInstance()->payload->_datagrid_redrawItem_class = $row->getControlClass();
+				$this->getPresenterInstance()->payload->_datagrid_redrawItem_id = $row->getId();
+			}
+
+			$rows[] = $row;
 
 			if (!$hasGroupActionOnRows && $row->hasGroupAction()) {
 				$hasGroupActionOnRows = true;
@@ -388,14 +409,6 @@ class Datagrid extends Control
 			if ($this->rowCallback !== null) {
 				($this->rowCallback)($item, $row->getControl());
 			}
-
-			/**
-			 * Walkaround for item snippet - snippet is the <tr> element and its class has to be also updated
-			 */
-			if ($this->redrawItem !== []) {
-				$this->getPresenterInstance()->payload->_datagrid_redrawItem_class = $row->getControlClass();
-				$this->getPresenterInstance()->payload->_datagrid_redrawItem_id = $row->getId();
-			}
 		}
 
 		if ($hasGroupActionOnRows) {
@@ -403,7 +416,7 @@ class Datagrid extends Control
 		}
 
 		if ($this->isTreeView()) {
-			$template->add('treeViewHasChildrenColumn', $this->treeViewHasChildrenColumn);
+			$template->treeViewHasChildrenColumn = $this->treeViewHasChildrenColumn;
 		}
 
 		$template->rows = $rows;
@@ -412,6 +425,7 @@ class Datagrid extends Control
 		$template->actions = $this->actions;
 		$template->exports = $this->exports;
 		$template->filters = $this->filters;
+		$template->filterPresets = $this->filterPresets;
 		$template->toolbarButtons = $this->toolbarButtons;
 		$template->aggregationFunctions = $this->getAggregationFunctions();
 		$template->multipleAggregationFunction = $this->getMultipleAggregationFunction();
@@ -498,6 +512,15 @@ class Datagrid extends Control
 		return isset($this->dataModel)
 			? $this->dataModel->getDataSource()
 			: null;
+	}
+
+	public function getDataModel(): DataModel
+	{
+		if ($this->dataModel === null) {
+			throw new DatagridException('You have to set a data source first.');
+		}
+
+		return $this->dataModel;
 	}
 
 
@@ -1028,9 +1051,12 @@ class Datagrid extends Control
 	 ********************************************************************************/
 	public function isFilterActive(): bool
 	{
-		$is_filter = ArraysHelper::testTruthy($this->filter);
+		$isFilter = ArraysHelper::testTruthy($this->filter);
 
-		return $is_filter || $this->forceFilterActive;
+		// Current filter is empty but reset would apply the default filter
+		$isClearedDefault = !$isFilter && $this->defaultFilterUseOnReset && ArraysHelper::testTruthy($this->defaultFilter);
+
+		return $isFilter || $isClearedDefault || $this->forceFilterActive;
 	}
 
 	public function isFilterDefault(): bool
@@ -1072,47 +1098,40 @@ class Datagrid extends Control
 	 */
 	public function setDefaultFilter(array $defaultFilter, bool $useOnReset = true): self
 	{
-		foreach ($defaultFilter as $key => $value) {
-			/** @var Filter|null $filter */
-			$filter = $this->getFilter($key);
-
-			if ($filter === null) {
-				throw new DatagridException(
-					sprintf('Can not set default value to nonexisting filter [%s]', $key)
-				);
-			}
-
-			if ($filter instanceof FilterMultiSelect && !is_array($value)) {
-				throw new DatagridException(
-					sprintf('Default value of filter [%s] - MultiSelect has to be an array', $key)
-				);
-			}
-
-			if ($filter instanceof FilterRange || $filter instanceof FilterDateRange) {
-				if (!is_array($value)) {
-					throw new DatagridException(
-						sprintf('Default value of filter [%s] - Range/DateRange has to be an array [from/to => ...]', $key)
-					);
-				}
-
-				$temp = $value;
-				unset($temp['from'], $temp['to']);
-
-				if (count($temp) > 0) {
-					throw new DatagridException(
-						sprintf(
-							'Default value of filter [%s] - Range/DateRange can contain only [from/to => ...] values',
-							$key
-						)
-					);
-				}
-			}
-		}
-
+		$this->validateFilterValues($defaultFilter, 'Default value');
 		$this->defaultFilter = $defaultFilter;
 		$this->defaultFilterUseOnReset = $useOnReset;
 
 		return $this;
+	}
+
+	/**
+	 * @return static
+	 */
+	public function addFilterPreset(string $key, string $label, array $values): self
+	{
+		if ($key === '' || isset($this->filterPresets[$key])) {
+			throw new DatagridException(sprintf('Filter preset key [%s] must be non-empty and unique.', $key));
+		}
+
+		if (!ArraysHelper::testTruthy($values)) {
+			throw new DatagridException('A filter preset must contain at least one filter value.');
+		}
+
+		$this->validateFilterValues($values, 'Preset value');
+		foreach ($values as $name => $value) {
+			$values[$name] = $this->formatFilterDates($name, $value);
+		}
+
+		$this->filterPresets[$key] = ['label' => $label, 'values' => $values];
+
+		return $this;
+	}
+
+	public function isFilterPresetActive(string $key): bool
+	{
+		return isset($this->filterPresets[$key])
+			&& $this->normalizeFilterValues($this->filter) === $this->normalizeFilterValues($this->filterPresets[$key]['values']);
 	}
 
 	public function findDefaultFilter(): void
@@ -1148,16 +1167,16 @@ class Datagrid extends Control
 		/**
 		 * InlineEdit part
 		 */
-		$inline_edit_container = $form->addContainer('inline_edit');
+		$inlineEditContainer = $form->addContainer('inline_edit');
 
 		if ($this->inlineEdit instanceof InlineEdit) {
-			$inline_edit_container->addSubmit('submit', 'contributte_datagrid.save')
-				->setValidationScope([$inline_edit_container]);
-			$inline_edit_container->addSubmit('cancel', 'contributte_datagrid.cancel')
+			$inlineEditContainer->addSubmit('submit', 'contributte_datagrid.save')
+				->setValidationScope([$inlineEditContainer]);
+			$inlineEditContainer->addSubmit('cancel', 'contributte_datagrid.cancel')
 				->setValidationScope(null);
 
-			$this->inlineEdit->onControlAdd($inline_edit_container);
-			$this->inlineEdit->onControlAfterAdd($inline_edit_container);
+			$this->inlineEdit->onControlAdd($inlineEditContainer);
+			$this->inlineEdit->onControlAfterAdd($inlineEditContainer);
 		}
 
 		/**
@@ -1248,12 +1267,8 @@ class Datagrid extends Control
 
 			$value = $values[$key];
 
-			if ($value instanceof DateTime) {
-				$filter = $parentKey !== null ? $this->getFilter($parentKey) : $this->getFilter((string) $key);
-
-				if ($filter instanceof IFilterDate) {
-					$value = $value->format($filter->getPhpFormat());
-				}
+			if ($value instanceof DateTimeInterface) {
+				$value = $this->formatFilterDates($parentKey ?? (string) $key, $value);
 			}
 
 			try {
@@ -1320,7 +1335,19 @@ class Datagrid extends Control
 				$primaryWhereColumn = $form->getHttpData(Form::DataLine, 'inline_edit[_primary_where_column]');
 
 				if ($edit->getComponent('submit')->isSubmittedBy() && $edit->getErrors() === []) {
-					$this->inlineEdit->onSubmit($id, $form->getComponent('inline_edit')->getValues());
+					// Hidden columns are not rendered, so their inputs were not submitted
+					$hiddenColumns = array_map('strval', array_keys(array_diff_key($this->columns, $this->getColumns())));
+					$values = $edit->getValues();
+
+					// Leave custom mapped objects (Container::setMappedType) untouched
+					/** @phpstan-ignore function.impossibleType, instanceof.alwaysTrue (setMappedType() can change the type) */
+					if (is_array($values) || $values instanceof ArrayHash) {
+						foreach ($hiddenColumns as $hiddenColumn) {
+							unset($values[$hiddenColumn]);
+						}
+					}
+
+					$this->inlineEdit->onSubmit($id, $values, $hiddenColumns);
 					$this->getPresenterInstance()->payload->_datagrid_inline_edited = $id;
 					$this->getPresenterInstance()->payload->_datagrid_name = $this->getFullName();
 				} else {
@@ -1383,7 +1410,14 @@ class Datagrid extends Control
 		}
 
 		$storedFilters = $this->getStorageData('_grid_filters', []);
+		$hasNonEmptyFilter = false;
+
 		foreach ($values as $key => $value) {
+			/**
+			 * Check if value is empty
+			 */
+			$isEmpty = is_iterable($value) ? ArraysHelper::testEmpty($value) : $value === '' || $value === null;
+
 			/**
 			 * Storage stuff
 			 */
@@ -1399,14 +1433,19 @@ class Datagrid extends Control
 			$storedFilters[(string) $key] = $value;
 
 			/**
-			 * Other stuff
+			 * Only add non-empty filters to the persistent parameter
 			 */
-			$this->filter[$key] = $value;
+			if (!$isEmpty) {
+				$this->filter[$key] = $value;
+				$hasNonEmptyFilter = true;
+			} else {
+				unset($this->filter[$key]);
+			}
 		}
 
 		$this->saveStorageData('_grid_filters', $storedFilters);
 
-		if ($values->count() > 0) {
+		if ($hasNonEmptyFilter) {
 			$this->saveStorageData('_grid_has_filtered', 1);
 		}
 
@@ -1753,6 +1792,29 @@ class Datagrid extends Control
 		$this->reloadTheWholeGrid();
 	}
 
+	public function handleFilterPreset(string $key): void
+	{
+		if (!isset($this->filterPresets[$key])) {
+			throw new BadRequestException('Unknown filter preset.');
+		}
+
+		$this->setFilter($this->filterPresets[$key]['values']);
+		$this->saveStorageData('_grid_filters', $this->filter);
+		$this->saveStorageData('_grid_page', $this->page = 1);
+
+		// The form may already have been created with the previous filter values.
+		$form = $this->getComponents()['filter'] ?? null;
+		if ($form instanceof Form) {
+			$container = $form->getComponent('filter');
+			if ($container instanceof Container) {
+				$container->setValues([], true);
+				$this->setFilterContainerDefaults($container, $this->filter);
+			}
+		}
+
+		$this->reloadTheWholeGrid();
+	}
+
 	public function handleResetFilter(): void
 	{
 		/**
@@ -1812,15 +1874,15 @@ class Datagrid extends Control
 			return;
 		}
 
-		$non_empty_filters = [];
+		$nonEmptyFilters = [];
 
 		foreach ($filters as $filter) {
 			if ($filter->isValueSet()) {
-				$non_empty_filters[] = $filter->getKey();
+				$nonEmptyFilters[] = $filter->getKey();
 			}
 		}
 
-		$this->getPresenterInstance()->payload->non_empty_filters = $non_empty_filters;
+		$this->getPresenterInstance()->payload->non_empty_filters = $nonEmptyFilters;
 	}
 
 	public function handleExport(mixed $id): void
@@ -1903,7 +1965,7 @@ class Datagrid extends Control
 			throw new UnexpectedValueException();
 		}
 
-		$template->add('toggle_detail', $id);
+		$template->toggle_detail = $id;
 
 		if ($this->itemsDetail === null) {
 			throw new UnexpectedValueException();
@@ -1934,10 +1996,6 @@ class Datagrid extends Control
 		$column = $this->getColumn($key);
 		$request = $this->getPresenterInstance()->getRequest();
 
-		if (!$request instanceof Request) {
-			throw new UnexpectedValueException();
-		}
-
 		$value = $request->getPost('value');
 
 		// Could be null of course
@@ -1966,6 +2024,11 @@ class Datagrid extends Control
 			$this->redrawControl('pagination');
 			$this->redrawControl('summary');
 			$this->redrawControl('thead-group-action');
+			$this->redrawControl('reset-filter');
+
+			if ($this->filterPresets !== []) {
+				$this->redrawControl('filterPresets');
+			}
 
 			/**
 			 * manualy reset exports links...
@@ -2071,6 +2134,13 @@ class Datagrid extends Control
 
 	public function handleHideColumn(string $column): void
 	{
+		if (isset($this->columns[$column]) && !$this->columns[$column]->isHideable()) {
+			$this->redrawControl();
+			$this->onRedraw();
+
+			return;
+		}
+
 		/**
 		 * Store info about hiding a column to storage
 		 */
@@ -2271,16 +2341,16 @@ class Datagrid extends Control
 	 */
 	public function setColumnsOrder(array $order): self
 	{
-		$new_order = [];
+		$newOrder = [];
 
 		foreach ($order as $key) {
 			if (isset($this->columns[$key])) {
-				$new_order[$key] = $this->columns[$key];
+				$newOrder[$key] = $this->columns[$key];
 			}
 		}
 
-		if (count($new_order) === count($this->columns)) {
-			$this->columns = $new_order;
+		if (count($newOrder) === count($this->columns)) {
+			$this->columns = $newOrder;
 		} else {
 			throw new DatagridException('When changing columns order, you have to specify all columns');
 		}
@@ -2419,7 +2489,7 @@ class Datagrid extends Control
 		throw new DatagridException('Please set the ItemDetail first.');
 	}
 
-	public function getItemDetailForm(): ?Container
+	public function getItemDetailForm(): ?ItemDetailForm
 	{
 		if ($this->itemsDetail instanceof ItemDetail) {
 			return $this->itemsDetail->getForm();
@@ -2726,24 +2796,24 @@ class Datagrid extends Control
 			$this->getParentComponent();
 
 			if (! (bool) $this->getStorageData('_grid_hidden_columns_manipulated', false)) {
-				$columns_to_hide = [];
+				$columnsToHide = [];
 
 				foreach ($this->columns as $key => $column) {
-					if ($column->getDefaultHide()) {
-						$columns_to_hide[] = $key;
+					if ($column->getDefaultHide() && $column->isHideable()) {
+						$columnsToHide[] = $key;
 					}
 				}
 
-				if ($columns_to_hide !== []) {
-					$this->saveStorageData('_grid_hidden_columns', $columns_to_hide);
+				if ($columnsToHide !== []) {
+					$this->saveStorageData('_grid_hidden_columns', $columnsToHide);
 					$this->saveStorageData('_grid_hidden_columns_manipulated', true);
 				}
 			}
 
-			$hidden_columns = $this->getStorageData('_grid_hidden_columns', []);
+			$hiddenColumns = $this->getStorageData('_grid_hidden_columns', []);
 
-			foreach ($hidden_columns ?? [] as $column) {
-				if (isset($this->columns[$column])) {
+			foreach ($hiddenColumns ?? [] as $column) {
+				if (isset($this->columns[$column]) && $this->columns[$column]->isHideable()) {
 					$this->columnsVisibility[$column] = [
 						'visible' => false,
 					];
@@ -2798,15 +2868,15 @@ class Datagrid extends Control
 	 */
 	public function getSortableParentPath(): string
 	{
-		if ($this->getParentComponent() instanceof IPresenter) {
+		if ($this->getParentComponent() instanceof Presenter) {
 			return '';
 		}
 
-		$presenter = $this->getParentComponent()->lookupPath(IPresenter::class, false);
+		$presenter = $this->getParentComponent()->lookupPath(Presenter::class, false);
 
 		if ($presenter === null) {
 			throw new UnexpectedValueException(
-				sprintf('%s needs %s', self::class, IPresenter::class)
+				sprintf('%s needs %s', self::class, Presenter::class)
 			);
 		}
 
@@ -2918,9 +2988,9 @@ class Datagrid extends Control
 		}
 	}
 
- /********************************************************************************
-  *                                    FILTERS *
-  ********************************************************************************/
+	/********************************************************************************
+	 *                                    FILTERS *
+	 ********************************************************************************/
 
 	/**
 	 * Check whether given key already exists in $this->filters
@@ -2945,6 +3015,76 @@ class Datagrid extends Control
 		$export->setLink($link);
 
 		return $this->exports[$id] = $export;
+	}
+
+	private function formatFilterDates(string $key, mixed $value): mixed
+	{
+		$filter = $this->getFilter($key);
+		if (!$filter instanceof IFilterDate) {
+			return $value;
+		}
+
+		$format = static fn (mixed $date): mixed => $date instanceof DateTimeInterface ? $date->format($filter->getPhpFormat()) : $date;
+
+		return is_array($value) ? array_map($format, $value) : $format($value);
+	}
+
+	/**
+	 * Form ranges may be ArrayHash objects and URL parameters arrive as strings.
+	 */
+	private function normalizeFilterValues(iterable $values): array
+	{
+		$result = [];
+		foreach ($values as $key => $value) {
+			if (is_iterable($value)) {
+				$value = $this->normalizeFilterValues($value);
+				if (($this->filters[$key] ?? null) instanceof FilterMultiSelect) {
+					sort($value, SORT_STRING);
+				}
+			}
+
+			if ($value !== '' && $value !== null && $value !== []) {
+				$result[$key] = is_int($value) ? (string) $value : $value;
+			}
+		}
+
+		ksort($result);
+
+		return $result;
+	}
+
+	private function validateFilterValues(array $values, string $description): void
+	{
+		foreach ($values as $key => $value) {
+			$filter = $this->getFilter($key);
+
+			if ($filter instanceof FilterMultiSelect && !is_array($value)) {
+				throw new DatagridException(
+					sprintf('%s of filter [%s] - MultiSelect has to be an array', $description, $key)
+				);
+			}
+
+			if ($filter instanceof FilterRange || $filter instanceof FilterDateRange) {
+				if (!is_array($value)) {
+					throw new DatagridException(
+						sprintf('%s of filter [%s] - Range/DateRange has to be an array [from/to => ...]', $description, $key)
+					);
+				}
+
+				$temp = $value;
+				unset($temp['from'], $temp['to']);
+
+				if (count($temp) > 0) {
+					throw new DatagridException(
+						sprintf(
+							'%s of filter [%s] - Range/DateRange can contain only [from/to => ...] values',
+							$description,
+							$key
+						)
+					);
+				}
+			}
+		}
 	}
 
 	private function getPresenterInstance(): Presenter

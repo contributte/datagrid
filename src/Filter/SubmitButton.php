@@ -40,19 +40,16 @@ class SubmitButton extends Button
 		$el->setAttribute('class', $this->getClass());
 
 		if ($this->getIcon() !== null) {
-			$el->addHtml(
-				Html::el('span')->appendAttribute(
-					'class',
-					Datagrid::$iconPrefix . $this->getIcon()
-				)
-			);
+			$el->addHtml(Html::el('i')->appendAttribute('class', Datagrid::$iconPrefix . $this->getIcon()));
 
 			if ($this->getText() !== '') {
 				$el->addHtml('&nbsp;');
 			}
 		}
 
-		$el->addText($this->grid->getTranslator()->translate($this->getText()));
+		if ($this->getText() !== '') {
+			$el->addText($this->grid->getTranslator()->translate($this->getText()));
+		}
 
 		return $el;
 	}

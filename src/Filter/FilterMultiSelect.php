@@ -32,6 +32,14 @@ class FilterMultiSelect extends FilterSelect
 	}
 
 	/**
+	 * @return static
+	 */
+	public function setValue(mixed $value): self
+	{
+		return parent::setValue((array) $value);
+	}
+
+	/**
 	 * Get filter condition
 	 */
 	public function getCondition(): array
@@ -52,14 +60,8 @@ class FilterMultiSelect extends FilterSelect
 		array $options
 	): BaseControl
 	{
-		/**
-		 * Set some translated texts
-		 */
+		/** @var Form $form */
 		$form = $container->lookup(Form::class);
-
-		if (!$form instanceof Form) {
-			throw new UnexpectedValueException();
-		}
 
 		$translator = $form->getTranslator();
 

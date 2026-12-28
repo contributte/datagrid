@@ -3,6 +3,7 @@
  * @param Action[]        $actions            Available actions
  * @param Export[]        $exports            Available exports
  * @param Filter[]        $filters            Available filters
+ * @param array           $filterPresets      Named sets of filter values
  * @param ToolBarButton[] $toolbarButtons     Available toolbarButtons
  * @param Form            $filter             Workaround for latte snippets
  * @param Row[]           $rows               List of rows (each contain a item from data source)
@@ -17,11 +18,22 @@
 <div class="{block datagrid-class}datagrid{/block}" data-datagrid-name="{$control->getFullName()}" data-refresh-state="{link refreshState!}">
 	<div n:snippet="grid">
 	{snippetArea gridSnippets}
-		{form filter, class => 'ajax'}
+		{form filter, class => 'ajax', data-naja-unique => "datagrid-filter-{$control->getFullName()}"}
+			{if $filterPresets}
+				<div n:snippet="filterPresets" class="datagrid-filter-presets d-flex flex-wrap gap-1 mb-2">
+					{foreach $filterPresets as $key => $preset}
+						{var $active = $control->isFilterPresetActive((string) $key)}
+						<a n:href="filterPreset!, key => $key"
+							n:class="ajax, btn, btn-sm, $active ? 'btn-primary active' : 'btn-outline-secondary'"
+							aria-current="{$active ? 'true' : 'false'}">{$preset['label']|translate}</a>
+					{/foreach}
+				</div>
+			{/if}
 			{if $control->hasOuterFilterRendering()}
 				{block outer-filters}
 					<div class="row text-end datagrid-collapse-filters-button-row" n:if="$control->hasCollapsibleOuterFilters()">
 						<div class="col-sm-12">
+							{include reset-filter}
 							<button class="btn btn-xs btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#datagrid-{$control->getFullName()}-row-filters">
 								<i n:block="icon-filter" class="{$iconPrefix}filter"></i> {='contributte_datagrid.show_filter'|translate}
 							</button>
@@ -112,8 +124,8 @@
 										<button type="button" class="btn btn-xs {$btnSecondaryClass} dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false" n:if="$control->canHideColumns()">
 											<i n:block="icon-gear" class="{$iconPrefix}cog"></i>
 										</button>
-										<ul class="dropdown-menu dropdown-menu-right dropdown-menu--grid">
-											<li n:foreach="$columnsVisibility as $v_key => $visibility">
+										<ul class="dropdown-menu dropdown-menu-end dropdown-menu--grid">
+											<li n:foreach="$columnsVisibility as $v_key => $visibility" n:if="$visibility['column']->isHideable()">
 												{if $visibility['visible']}
 													<a n:href="hideColumn!, column => $v_key" class="ajax dropdown-item">
 														<i n:block="icon-checked" class="{$iconPrefix}check-square"></i>
@@ -140,7 +152,7 @@
 						</th>
 					</tr>
 					<tr n:block="header-column-row">
-						<th n:snippet="thead-group-action" n:if="$hasGroupActions" n:attr="'rowspan=2' => !empty($filters) && !$control->hasOuterFilterRendering()" class="col-checkbox">
+						<th n:snippet="thead-group-action" n:if="$hasGroupActions" n:attr="rowspan => array_intersect_key($filters, $columns) && !$control->hasOuterFilterRendering() ? 2" class="col-checkbox">
 							<input n:if="$hasGroupActionOnRows" class="form-check-input" name="{$control->getFullName()|lower}-toggle-all" type="checkbox" data-check="{$control->getFullName()}" data-check-all="{$control->getFullName()}">
 						</th>
 						{foreach $columns as $key => $column}
@@ -175,7 +187,7 @@
 								{/ifset}
 
 								<div class="datagrid-column-header-additions">
-									<div class="btn-group column-settings-menu" n:if="$control->canHideColumns()">
+									<div class="btn-group column-settings-menu" n:if="$control->canHideColumns() && $column->isHideable()">
 										<a class="dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false" href="">
 											<i n:block="icon-caret-down" class="{$iconPrefix}caret-down"></i>
 										</a>
@@ -199,7 +211,7 @@
 							{='contributte_datagrid.action'|translate}
 						</th>
 					</tr>
-					<tr n:block="header-filters" n:if="!empty($filters) && !$control->hasOuterFilterRendering()">
+					<tr n:block="header-filters" n:if="array_intersect_key($filters, $columns) && !$control->hasOuterFilterRendering()">
 						{foreach $columns as $key => $column}
 							{var $th = $column->getElementForRender('th', $key)}
 							{$th->startTag()|noescape}
@@ -247,7 +259,7 @@
 
 							{if !isset($toggle_detail)}
 								{if $inlineEdit && $inlineEdit->getItemId() == $row->getId()}
-									{php $inlineEdit->onSetDefaults($filter['inline_edit'], $item) }
+									{do $inlineEdit->onSetDefaults($filter['inline_edit'], $item) }
 
 									<tr data-id="{$row->getId()}" n:snippet="item-{$row->getId()}" n:attr="$row->getControl()->attrs">
 										<td n:if="$hasGroupActions" class="col-checkbox"></td>
@@ -287,7 +299,7 @@
 											{/if}
 										</td>
 										{foreach $columns as $key => $column}
-											{php $column = $row->applyColumnCallback($key, clone $column)}
+											{do $column = $row->applyColumnCallback($key, clone $column)}
 
 											{var $td = $column->getElementForRender('td', $key, $row)}
 											{$td->startTag()|noescape}
@@ -298,7 +310,7 @@
 											{foreach $actions as $key => $action}
 												{if $row->hasAction($key)}
 													{if $action->hasTemplate()}
-														{include $action->getTemplate(), item => $item, (expand) $action->getTemplateVariables(), row => $row}
+														{include $action->getTemplate(), (expand) ['item' => $item, ...$action->getTemplateVariables(), 'row' => $row]}
 													{else}
 														{$action->render($row)|noescape}
 													{/if}
@@ -328,6 +340,7 @@
 
 										{if isset($filter['items_detail_form'])}
 											{var $item_detail_params['items_detail_form'] = $filter['items_detail_form']}
+											{do $filter['items_detail_form']->setItem($item)}
 										{/if}
 
 										{ifset #detail}
@@ -385,7 +398,7 @@
 											{var $paginator = $control['paginator']->getPaginator()}
 
 											{if $control->getPerPage() === 'all'}
-												{='contributte_datagrid.items'|translate}: {='contributte_datagrid.all'|translate}
+												{='contributte_datagrid.items'|translate}: {='contributte_datagrid.all'|translate} {='contributte_datagrid.from'|translate} {count($rows)}
 											{else}
 												{='contributte_datagrid.items'|translate}: {$paginator->getOffset() > 0 ? $paginator->getOffset() + 1 : ($paginator->getItemCount() > 0 ? 1 : 0)}–{count($rows) + $paginator->getOffset()}
 												{='contributte_datagrid.from'|translate} {$paginator->getItemCount()}
@@ -396,7 +409,9 @@
 										{control paginator}
 									</div>
 									<div class="col-per-page text-end">
-										<a n:if="$filter_active" n:href="resetFilter!" class="ajax btn btn-danger btn-sm reset-filter">{='contributte_datagrid.reset_filter'|translate}</a>
+										{if !$control->hasOuterFilterRendering()}
+											{include reset-filter}
+										{/if}
 										{if $control->isPaginated()}
 											{input $filter['perPage'], data-autosubmit-per-page => TRUE, class => 'form-select form-select-sm'}
 											{input $filter['perPage_submit'], class => 'datagrid-per-page-submit'}
@@ -416,7 +431,7 @@
 
 {define inlineAddRow}
 	{if $inlineAdd->shouldBeRendered()}
-		{php $inlineAdd->onSetDefaults($filter['inline_add']) }
+		{do $inlineAdd->onSetDefaults($filter['inline_add']) }
 
 		<tr class="datagrid-row-inline-add datagrid-row-inline-add-hidden">
 			<td n:if="$hasGroupActions" class="col-checkbox"></td>
@@ -521,7 +536,7 @@
 	{var $item = $row->getItem()}
 
 	{if $column->hasTemplate()}
-		{include $column->getTemplate(), row => $row, item => $item, (expand) $column->getTemplateVariables()}
+		{include $column->getTemplate(), (expand) ['row' => $row, 'item' => $item, ...$column->getTemplateVariables()]}
 	{else}
 		{ifset #$col}
 			{include #$col, item => $item}
@@ -533,4 +548,13 @@
 			{/if}
 		{/ifset}
 	{/if}
+{/define}
+
+{define reset-filter}
+	<span n:snippet="reset-filter">
+		<a n:if="$filter_active" n:href="resetFilter!" n:class="ajax, btn, btn-danger, $control->hasOuterFilterRendering() ? btn-xs : btn-sm, reset-filter">
+			<i n:block="icon-reset-filter" class="{$iconPrefix}filter-circle-xmark"></i>
+			{='contributte_datagrid.reset_filter'|translate}
+		</a>
+	</span>
 {/define}

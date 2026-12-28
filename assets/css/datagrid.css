@@ -132,27 +132,8 @@
 	text-align: center
 }
 
-[data-datagrid-name] .bootstrap-select.input-sm > .btn {
-	padding: 5px 25px 5px 10px;
-	font-size: 12px;
-	line-height: 1.5;
-	border-radius: 3px
-}
-
 [data-datagrid-name] table {
 	margin: 0
-}
-
-[data-datagrid-name] table thead tr .bootstrap-select:not([class*=col-]):not(.input-group-btn) {
-	width: auto
-}
-
-[data-datagrid-name] table thead tr .bootstrap-select:not([class*=col-]):not(.input-group-btn) > .btn {
-	width: auto
-}
-
-[data-datagrid-name] table thead tr .bootstrap-select:not([class*=col-]):not(.input-group-btn) .dropdown-menu li {
-	font-size: 13px
 }
 
 [data-datagrid-name] table thead tr.row-group-actions th {
@@ -211,21 +192,18 @@
 
 [data-datagrid-name] .datagrid-col-filter-date-range > .input-group {
 	position: relative;
-	-ms-flex: 1 1 auto;
 	flex: 1 1 auto;
 	width: 1%;
 	margin-bottom: 0;
 }
 
-[data-datagrid-name] .datagrid-col-filter-datte-range-delimiter {
+[data-datagrid-name] .datagrid-col-filter-range-delimiter {
 	background-color: inherit;
 	border: none;
 	padding: .25rem .5rem
 }
 
 [data-datagrid-name] table thead tr th .datagrid-col-filter-range .form-control {
-	-webkit-border-radius: 3px;
-	-moz-border-radius: 3px;
 	border-radius: 3px
 }
 
@@ -339,8 +317,6 @@
 }
 
 [data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron {
-	-webkit-border-radius: 11px;
-	-moz-border-radius: 11px;
 	border-radius: 11px;
 	width: 22px;
 	height: 22px;
@@ -351,22 +327,38 @@
 	text-align: center;
 	position: relative;
 	margin: 0 5px 0 -27px;
-	transition: transform 0.2s ease-in-out
 }
 
 [data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron:hover {
-	-webkit-box-shadow: 0px 0px 3px 0px #b4b4b4;
-	-moz-box-shadow: 0px 0px 3px 0px #b4b4b4;
 	box-shadow: 0px 0px 3px 0px #b4b4b4
-}
-
-[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron.toggle-rotate {
-	transform: rotate(90deg)
 }
 
 [data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron .fa {
 	font-size: 10px;
 	transform: translate(1px, 0)
+}
+
+[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron [data-tree-icon="expanded"],
+[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron [data-tree-icon="loading"] {
+	display: none;
+}
+
+[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron.is-loading [data-tree-icon="collapsed"],
+[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron.is-loading [data-tree-icon="expanded"] {
+	display: none;
+}
+
+[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron.is-loading [data-tree-icon="loading"] {
+	display: inline-block;
+}
+
+[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron.is-expanded [data-tree-icon="collapsed"],
+[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron.is-expanded [data-tree-icon="loading"] {
+	display: none;
+}
+
+[data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-left > .chevron.is-expanded [data-tree-icon="expanded"] {
+	display: inline-block;
 }
 
 [data-datagrid-name] .datagrid-tree .datagrid-tree-item .datagrid-tree-item-content .datagrid-tree-item-right {
@@ -557,9 +549,6 @@
 [data-datagrid-name] .col-checkbox {
 	-webkit-touch-callout: none;
 	-webkit-user-select: none;
-	-khtml-user-select: none;
-	-moz-user-select: none;
-	-ms-user-select: none;
 	user-select: none
 }
 
@@ -568,12 +557,6 @@
 }
 
 @media (min-width: 768px) {
-	[data-datagrid-name] .datagrid-th-form-inline .form-group {
-		display: inline-block;
-		margin-bottom: 0;
-		vertical-align: middle
-	}
-
 	[data-datagrid-name] .datagrid-th-form-inline .form-control {
 		display: inline-block;
 		width: auto;
@@ -601,30 +584,7 @@
 		width: 100%
 	}
 
-	[data-datagrid-name] .input-group-text {
-		height: calc(1.5em + 0.5rem + 2px);
-	}
 
-	[data-datagrid-name] .datagrid-th-form-inline .control-label {
-		margin-bottom: 0;
-		vertical-align: middle
-	}
-
-	[data-datagrid-name] .datagrid-th-form-inline .radio, [data-datagrid-name] .datagrid-th-form-inline .checkbox {
-		display: inline-block;
-		margin-top: 0;
-		margin-bottom: 0;
-		vertical-align: middle
-	}
-
-	[data-datagrid-name] .datagrid-th-form-inline .radio label, [data-datagrid-name] .datagrid-th-form-inline .checkbox label {
-		padding-left: 0
-	}
-
-	[data-datagrid-name] .datagrid-th-form-inline .radio input[type="radio"], [data-datagrid-name] .datagrid-th-form-inline .checkbox input[type="checkbox"] {
-		position: relative;
-		margin-left: 0
-	}
 
 }
 

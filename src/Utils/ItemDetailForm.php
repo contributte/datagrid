@@ -12,14 +12,18 @@ use UnexpectedValueException;
 final class ItemDetailForm extends Container
 {
 
+	/** @var array<callable(Container, mixed): void> */
+	public array $onSetDefaults = [];
+
 	/** @var callable */
 	private $callableSetContainer;
 
-	/** @var ?array */
-	private ?array $httpPost = null;
+	private mixed $httpPost = null;
 
 	/** @var array<bool> */
 	private array $containerSetByName = [];
+
+	private mixed $item = null;
 
 	public function __construct(callable $callableSetContainer)
 	{
@@ -48,7 +52,14 @@ final class ItemDetailForm extends Container
 			$this->containerSetByName[$name] = true;
 		}
 
+		$this->applyDefaults($container);
+
 		return $container;
+	}
+
+	public function setItem(mixed $item): void
+	{
+		$this->item = $item;
 	}
 
 	/**
@@ -62,9 +73,7 @@ final class ItemDetailForm extends Container
 
 			$path = explode(self::NameSeparator, $lookupPath);
 
-			/** @var array $httpData */
-			$httpData = $form->getHttpData();
-			$this->httpPost = Arrays::get($httpData, $path, null);
+			$this->httpPost = Arrays::get($form->getHttpData(), $path, null);
 		}
 
 		return $this->httpPost;
@@ -85,6 +94,21 @@ final class ItemDetailForm extends Container
 			if ((is_iterable($value))) {
 				$this->getComponentAndSetContainer($name);
 			}
+		}
+	}
+
+	private function applyDefaults(Container $container): void
+	{
+		if ($this->item === null) {
+			return;
+		}
+
+		if ($this->getForm()->isSubmitted() !== false) {
+			return;
+		}
+
+		foreach ($this->onSetDefaults as $onSetDefaults) {
+			$onSetDefaults($container, $this->item);
 		}
 	}
 

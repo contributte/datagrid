@@ -2,7 +2,7 @@
 
 <p align=center>
 	<a href="https://github.com/contributte/datagrid/actions"><img src="https://badgen.net/github/checks/contributte/datagrid/master"></a>
-	<a href="https://coveralls.io/r/contributte/datagrid"><img src="https://badgen.net/coveralls/c/github/contributte/datagrid"></a>
+	<a href="https://codecov.io/gh/contributte/datagrid"><img src="https://badgen.net/codecov/c/github/contributte/datagrid"></a>
 	<a href="https://packagist.org/packages/ublaboo/datagrid"><img src="https://badgen.net/packagist/dm/ublaboo/datagrid"></a>
 	<a href="https://packagist.org/packages/ublaboo/datagrid"><img src="https://badgen.net/packagist/v/ublaboo/datagrid"></a>
 </p>
@@ -47,11 +47,37 @@ For details on how to use this package, check out our [documentation](.docs).
 
 | State  | Version   | Branch   | Nette  | PHP     |
 |--------|-----------|----------|--------|---------|
-| dev    | `^7.1.x`  | `master` | `3.2+` | `>=8.2` |
+| dev    | `^7.2.x`  | `master` | `3.2+` | `>=8.2` |
+| stable | `^7.1.0`  | `master` | `3.2+` | `>=8.2` |
 | stable | `^7.0.0`  | `master` | `3.2+` | `>=8.1` |
 | stable | `^6.10.0` | `master` | `3.0+` | `>=7.2` |
 
 ## Development
+
+### PHP tests
+
+Run `make tests`, `make phpstan` and `make cs` with the Composer development
+dependencies installed. SQL date-filter tests exercise Nette Selection, Nette SQL
+and Dibi on both SQLite (`pdo_sqlite`) and MySQL (`pdo_mysql`); Nextras uses MySQLi.
+Use a dedicated MySQL database named `tests` on `127.0.0.1`, with user `root` and
+an empty password (see `tests/Cases/DataSources/nextrasDatasource.ini`). Fixtures
+recreate their test tables. Set `DATAGRID_TEST_MYSQL_PORT` to use a port other than
+3306, and load the MySQL time zone tables so Nextras can use `Europe/Prague`.
+Unavailable MySQL connections are skipped locally and fail in GitHub Actions.
+
+### Browser regression tests
+
+Browser tests use the actual Naja adapter with desktop Chromium and a mobile
+touch device profile. Install the development dependencies and Chromium, then run:
+
+```sh
+npm install
+npx playwright install chromium
+make playwright
+```
+
+The browser suite runs separately in CI. Test bundles and results are generated
+under `tests/temp/browser/` and are not committed.
 
 See [how to contribute](https://contributte.org) to this package. This package is currently maintained by these authors.
 

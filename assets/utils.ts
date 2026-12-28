@@ -6,8 +6,22 @@ export function isPromise<T = any>(p: any): p is Promise<T> {
 }
 
 export function isInKeyRange(e: KeyboardEvent, min: number, max: number): boolean {
-	const code = e.key.length === 1 ? e.key.charCodeAt(0) : 0;
+	if (e.key.length !== 1) { // Named keys (Tab, Shift, ArrowLeft, etc.) are always considered in range
+		if (e.key === 'Backspace' || e.key === 'Delete') {
+			return false; // Editing keys change the input value and should still trigger autosubmit
+		}
+		return true;
+	}
+	const code = e.key.charCodeAt(0);
 	return code >= min && code <= max;
+}
+
+export function shouldIgnoreKey(e: KeyboardEvent): boolean {
+	if (e.key.length === 1) { // Printable characters always change the input value
+		return false;
+	}
+	// Editing keys (and the virtual-keyboard placeholder "Unidentified") change the input value
+	return e.key !== "Backspace" && e.key !== "Delete" && e.key !== "Unidentified";
 }
 
 export function isEnter(e: KeyboardEvent): boolean {
@@ -115,29 +129,31 @@ export function calculateCellLines(el: HTMLElement) {
 	return cellLines;
 }
 
+export type Debounced<TArgs = unknown> = ((...args: TArgs[]) => void) & { cancel: () => void };
+
 // A little better debounce ;)
 export function debounce<TArgs, TFun extends (...args: TArgs[]) => unknown | Promise<unknown>>(
 	fn: TFun,
 	slowdown: number = 200
-): (...args: TArgs[]) => void {
+): Debounced<TArgs> {
 	let timeout: ReturnType<typeof setTimeout> | null = null;
-	let blockedByPromise: boolean = false;
 
-	return (...args) => {
-		if (blockedByPromise) return;
+	const cancel = () => {
+		if (timeout !== null) {
+			clearTimeout(timeout);
+			timeout = null;
+		}
+	};
 
-		timeout && clearTimeout(timeout);
+	const debounced = (...args: TArgs[]) => {
+		cancel();
 		timeout = setTimeout(() => {
-			const result = fn(...args);
-
-			if (isPromise(result)) {
-				blockedByPromise = true;
-				result.finally(() => {
-					blockedByPromise = false;
-				});
-			}
+			timeout = null;
+			fn(...args);
 		}, slowdown);
 	};
+
+	return Object.assign(debounced, { cancel });
 }
 
 export function defaultDatagridNameResolver(this: Datagrid, datagrid: HTMLElement) {

@@ -3,8 +3,13 @@
 namespace Contributte\Datagrid\DataSource;
 
 use ArrayAccess;
+use Collator;
+use Contributte\Datagrid\AggregationFunction\IAggregatable;
+use Contributte\Datagrid\AggregationFunction\IAggregationFunction;
+use Contributte\Datagrid\AggregationFunction\IArrayAggregationFunction;
 use Contributte\Datagrid\Exception\DatagridArrayDataSourceException;
 use Contributte\Datagrid\Exception\DatagridDateTimeHelperException;
+use Contributte\Datagrid\Exception\DatagridException;
 use Contributte\Datagrid\Filter\Filter;
 use Contributte\Datagrid\Filter\FilterDate;
 use Contributte\Datagrid\Filter\FilterDateRange;
@@ -18,7 +23,7 @@ use DateTime;
 use DateTimeInterface;
 use Nette\Utils\Strings;
 
-class ArrayDataSource implements IDataSource
+class ArrayDataSource implements IDataSource, IAggregatable
 {
 
 	protected array $data = [];
@@ -112,20 +117,30 @@ class ArrayDataSource implements IDataSource
 
 		$sort = $sorting->getSort();
 
+		// SORT_LOCALE_STRING is deprecated since PHP 8.6, Collator keeps sorting by the LC_COLLATE locale
+		$locale = setlocale(LC_COLLATE, '0');
+		$collator = $locale !== false && preg_match('#^(C|POSIX)([.@]|$)#', $locale) !== 1 && class_exists(Collator::class)
+			? new Collator($locale)
+			: null;
+
 		foreach ($sort as $column => $order) {
 			$data = [];
 
 			foreach ($this->data as $item) {
 				$value = is_object($item) ? $item->$column : $item[$column]; // @phpstan-ignore-line
-				$sort_by = $value instanceof DateTimeInterface ? $value->format('Y-m-d H:i:s') : (string) $value;
+				$sortBy = $value instanceof DateTimeInterface ? $value->format('Y-m-d H:i:s') : (string) $value;
 
-				$data[$sort_by][] = $item;
+				$data[$sortBy][] = $item;
 			}
 
-			if ($order === 'ASC') {
-				ksort($data, SORT_LOCALE_STRING);
+			if ($collator !== null) {
+				uksort($data, fn (int|string $a, int|string $b): int => $order === 'ASC'
+					? (int) $collator->compare(strval($a), strval($b))
+					: (int) $collator->compare(strval($b), strval($a)));
+			} elseif ($order === 'ASC') {
+				ksort($data, SORT_STRING);
 			} else {
-				krsort($data, SORT_LOCALE_STRING);
+				krsort($data, SORT_STRING);
 			}
 
 			$dataSource = [];
@@ -140,6 +155,22 @@ class ArrayDataSource implements IDataSource
 		}
 
 		return $this;
+	}
+
+	/**
+	 * @throws DatagridException
+	 */
+	public function processAggregation(IAggregationFunction $function): void
+	{
+		if (!$function instanceof IArrayAggregationFunction) {
+			throw new DatagridException(sprintf(
+				'Aggregation function %s has to implement %s to work with ArrayDataSource',
+				$function::class,
+				IArrayAggregationFunction::class
+			));
+		}
+
+		$function->processArray($this->data);
 	}
 
 	protected function applyFilter(mixed $row, Filter $filter): mixed
@@ -175,14 +206,14 @@ class ArrayDataSource implements IDataSource
 					return $rowVal === $value;
 				}
 
-				$words = $filter instanceof FilterText && $filter->hasSplitWordsSearch() === false ? [$value] : explode(' ', $value);
+				$words = $filter instanceof FilterText ? $filter->getSearchTerms($value) : explode(' ', $value);
 
-				$row_value = strtolower(Strings::toAscii((string) $row[$column]));
+				$rowValue = strtolower(Strings::toAscii((string) $row[$column]));
 
 				$found = [];
 
 				foreach ($words as $word) {
-					if (str_contains($row_value, strtolower(Strings::toAscii($word)))) {
+					if (str_contains($rowValue, strtolower(Strings::toAscii($word)))) {
 						if ($filter instanceof FilterText && !$filter->hasConjunctionSearch()) {
 							return $row;
 						} else {
@@ -233,18 +264,22 @@ class ArrayDataSource implements IDataSource
 		$format = $filter->getPhpFormat();
 		$condition = $filter->getCondition();
 		$values = $condition[$filter->getColumn()];
-		$row_value = $row[$filter->getColumn()];
+		$rowValue = $row[$filter->getColumn()];
 
 		if ($values['from'] !== null && $values['from'] !== '') {
-			$date_from = DateTimeHelper::tryConvertToDate($values['from'], [$format]);
-			$date_from->setTime(0, 0, 0);
+			try {
+				$dateFrom = DateTimeHelper::tryConvertToFilterDate($values['from'], $format);
+				$dateFrom->setTime(0, 0, 0);
+			} catch (DatagridDateTimeHelperException) {
+				return false;
+			}
 
-			if (!($row_value instanceof DateTime)) {
+			if (!($rowValue instanceof DateTime)) {
 				/**
 				 * Try to convert string to DateTime object
 				 */
 				try {
-					$row_value = DateTimeHelper::tryConvertToDate($row_value);
+					$rowValue = DateTimeHelper::tryConvertToDate($rowValue);
 				} catch (DatagridDateTimeHelperException) {
 					/**
 					 * Otherwise just return raw string
@@ -253,21 +288,25 @@ class ArrayDataSource implements IDataSource
 				}
 			}
 
-			if ($row_value->getTimestamp() < $date_from->getTimestamp()) {
+			if ($rowValue->getTimestamp() < $dateFrom->getTimestamp()) {
 				return false;
 			}
 		}
 
 		if ($values['to'] !== null && $values['to'] !== '') {
-			$date_to = DateTimeHelper::tryConvertToDate($values['to'], [$format]);
-			$date_to->setTime(23, 59, 59);
+			try {
+				$dateTo = DateTimeHelper::tryConvertToFilterDate($values['to'], $format);
+				$dateTo->setTime(23, 59, 59);
+			} catch (DatagridDateTimeHelperException) {
+				return false;
+			}
 
-			if (!($row_value instanceof DateTime)) {
+			if (!($rowValue instanceof DateTime)) {
 				/**
 				 * Try to convert string to DateTime object
 				 */
 				try {
-					$row_value = DateTimeHelper::tryConvertToDate($row_value);
+					$rowValue = DateTimeHelper::tryConvertToDate($rowValue);
 				} catch (DatagridDateTimeHelperException) {
 					/**
 					 * Otherwise just return raw string
@@ -276,7 +315,7 @@ class ArrayDataSource implements IDataSource
 				}
 			}
 
-			if ($row_value->getTimestamp() > $date_to->getTimestamp()) {
+			if ($rowValue->getTimestamp() > $dateTo->getTimestamp()) {
 				return false;
 			}
 		}
@@ -293,16 +332,20 @@ class ArrayDataSource implements IDataSource
 		$condition = $filter->getCondition();
 
 		foreach ($condition as $column => $value) {
-			$row_value = $row[$column];
+			$rowValue = $row[$column];
 
-			$date = DateTimeHelper::tryConvertToDateTime($value, [$format]);
+			try {
+				$date = DateTimeHelper::tryConvertToFilterDate($value, $format);
+			} catch (DatagridDateTimeHelperException) {
+				return false;
+			}
 
-			if (!($row_value instanceof DateTime)) {
+			if (!($rowValue instanceof DateTime)) {
 				/**
 				 * Try to convert string to DateTime object
 				 */
 				try {
-					$row_value = DateTimeHelper::tryConvertToDateTime($row_value);
+					$rowValue = DateTimeHelper::tryConvertToDateTime($rowValue);
 				} catch (DatagridDateTimeHelperException) {
 					/**
 					 * Otherwise just return raw string
@@ -311,7 +354,7 @@ class ArrayDataSource implements IDataSource
 				}
 			}
 
-			return $row_value->format($format) === $date->format($format);
+			return $rowValue->format($format) === $date->format($format);
 		}
 
 		return false;
