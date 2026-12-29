@@ -37,6 +37,7 @@
     "doctrine/collections": "^2.2.0 || >=3.1.1",
     "doctrine/orm": "^3.0",
     "elasticsearch/elasticsearch": "^8.6",
+    "latte/latte": "^3.0.18",
     "mockery/mockery": "^1.6.12",
     "nette/database": "^3.0.2",
     "nette/tester": "^2.3.4",
