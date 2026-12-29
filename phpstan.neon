@@ -52,6 +52,14 @@ parameters:
 			message: '#deprecated class Doctrine\\ORM\\Tools\\Pagination\\Paginator#'
 			path: src/DataSource/DoctrineDataSource.php
 			reportUnmatched: false
+		- # Collection extends Selectable since doctrine/collections 3.0, kept for 2.x compatibility
+			identifier: instanceof.alwaysTrue
+			path: src/DataSource/DoctrineCollectionDataSource.php
+			reportUnmatched: false
+		- # Order is deprecated since doctrine/collections 3.1 in favor of \SortDirection, kept for 2.x compatibility
+			message: '#deprecated enum Doctrine\\Common\\Collections\\Order#'
+			path: src/DataSource/DoctrineCollectionDataSource.php
+			reportUnmatched: false
 		-
 			identifier: missingType.generics
 		-
