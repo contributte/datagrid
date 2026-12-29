@@ -4,6 +4,8 @@ namespace Contributte\Datagrid;
 
 use Contributte\Datagrid\Column\Column;
 use Nette\Localization\Translator;
+use Nette\Utils\Html;
+use Nette\Utils\Strings;
 
 class CsvDataModel
 {
@@ -52,7 +54,8 @@ class CsvDataModel
 		$row = [];
 
 		foreach ($this->columns as $column) {
-			$row[] = strip_tags((string) $column->render($item));
+			$value = $column->render($item);
+			$row[] = $value instanceof Html ? Strings::trim($value->toText()) : strip_tags((string) $value);
 		}
 
 		return $row;
